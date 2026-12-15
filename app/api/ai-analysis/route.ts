@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { aiAvailable, generateAiAnalysis } from "@/lib/ai";
+import { aiAvailable, defaultAiModel, generateAiAnalysis, isValidModelId } from "@/lib/ai";
 import { getMetaKpis, listMetaCampaigns } from "@/lib/meta/queries";
 import { computeMetaAlerts } from "@/lib/meta/recommendations";
 import { getGoogleKpis, listGoogleCampaigns } from "@/lib/google/queries";
@@ -14,13 +14,13 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * POST /api/ai-analysis — análisis opcional con Claude.
- * Body: { platform: "meta" | "google", accountId, dateFrom, dateTo }
+ * POST /api/ai-analysis — análisis opcional con IA vía OpenRouter.
+ * Body: { platform: "meta" | "google", accountId, dateFrom, dateTo, model? }
  */
 export async function POST(request: Request) {
   if (!aiAvailable()) {
     return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY no está configurada — el análisis con IA es opcional" },
+      { error: "OPENROUTER_API_KEY no está configurada — el análisis con IA es opcional" },
       { status: 400 }
     );
   }
@@ -30,8 +30,13 @@ export async function POST(request: Request) {
       accountId?: string;
       dateFrom?: string;
       dateTo?: string;
+      model?: string;
     };
     const { platform, accountId, dateFrom, dateTo } = body;
+    const model = body.model?.trim() || defaultAiModel();
+    if (!isValidModelId(model)) {
+      return NextResponse.json({ error: "Modelo inválido" }, { status: 400 });
+    }
     if (!platform || !accountId || !dateFrom || !dateTo) {
       return NextResponse.json(
         { error: "platform, accountId, dateFrom y dateTo son requeridos" },
@@ -84,7 +89,7 @@ export async function POST(request: Request) {
         .slice(0, 15);
     }
 
-    const analysis = await generateAiAnalysis({
+    const result = await generateAiAnalysis({
       platform,
       accountId,
       dateFrom,
@@ -92,8 +97,8 @@ export async function POST(request: Request) {
       kpis,
       campaigns,
       findings,
-    });
-    return NextResponse.json({ analysis });
+    }, model);
+    return NextResponse.json(result);
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : String(err) },

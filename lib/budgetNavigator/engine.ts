@@ -11,8 +11,9 @@
  */
 
 import { getDb } from "../db";
-import { getGoogleAccounts, getMetaAccounts } from "../env";
+import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "../env";
 import { googleAdsConnected } from "../google/oauth";
+import { getChatgptAccountId, getChatgptSpendSince } from "../chatgpt/queries";
 import { classifyGoogleChannelType, classifyMetaObjective, type CampaignCategory } from "../campaignCategory";
 import { googleChannelTypeByCampaignId } from "../google/recommendations";
 import { metaObjectiveByCampaignId } from "../meta/recommendations";
@@ -24,6 +25,19 @@ import { allocateBudget, type CampaignAllocationInput } from "./allocate";
 const BASELINE_DAYS = 30;
 const MAX_CAMPAIGNS_PER_PLATFORM = 25;
 const STALE_MS = 60 * 60 * 1000; // 1 hora
+
+/**
+ * Gasto de ChatGPT Ads del mes en curso. Si la API está conectada y ya hay
+ * una sync exitosa, sale de los datos sincronizados; si no, se usa el monto
+ * capturado a mano en el formulario de presupuesto maestro.
+ */
+function resolveChatgptAdsSpend(manualSpend: number, now = new Date()): { spend: number; auto: boolean } {
+  if (!chatgptAdsConfigured()) return { spend: manualSpend, auto: false };
+  const accountId = getChatgptAccountId();
+  if (!accountId) return { spend: manualSpend, auto: false };
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  return { spend: getChatgptSpendSince(accountId, monthStart), auto: true };
+}
 
 function isoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -208,6 +222,9 @@ function persistFindings(
 export interface RecalculateResult {
   computedAt: string;
   monthlyBudget: number;
+  chatgptAdsSpend: number;
+  /** true si chatgptAdsSpend viene de la API de ChatGPT Ads (no editable a mano). */
+  chatgptAdsAuto: boolean;
   currency: string;
   totalDailyBudget: number;
   totalSpendMtd: number;
@@ -225,9 +242,12 @@ export interface RecalculateResult {
 export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
   const db = getDb();
   const stateRow = db.prepare(`SELECT * FROM budget_navigator_state WHERE id = 1`).get() as
-    | { monthly_budget: number; currency: string }
+    | { monthly_budget: number; chatgpt_ads_spend: number; currency: string }
     | undefined;
   const monthlyBudget = stateRow?.monthly_budget ?? 0;
+  const { spend: chatgptAdsSpend, auto: chatgptAdsAuto } = resolveChatgptAdsSpend(
+    stateRow?.chatgpt_ads_spend ?? 0
+  );
 
   const metaAccountId = getMetaAccounts()[0];
   const googleAccountId = googleAdsConnected() ? getGoogleAccounts()[0] : undefined;
@@ -364,21 +384,24 @@ export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
         )
         .get(googleAccountId, monthStart) as { s: number })
     : { s: 0 };
-  const totalSpendMtd = (spendRow.s ?? 0) + (costRow.s ?? 0);
+  const totalSpendMtd = (spendRow.s ?? 0) + (costRow.s ?? 0) + chatgptAdsSpend;
 
   const computedAt = now.toISOString();
   db.prepare(
-    `INSERT INTO budget_navigator_state (id, monthly_budget, currency, computed_at, total_daily_budget, total_spend_mtd, campaign_snapshots)
-     VALUES (1, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO budget_navigator_state (id, monthly_budget, chatgpt_ads_spend, currency, computed_at, total_daily_budget, total_spend_mtd, campaign_snapshots)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
+       chatgpt_ads_spend = excluded.chatgpt_ads_spend,
        currency = excluded.currency, computed_at = excluded.computed_at,
        total_daily_budget = excluded.total_daily_budget, total_spend_mtd = excluded.total_spend_mtd,
        campaign_snapshots = excluded.campaign_snapshots`
-  ).run(monthlyBudget, currency, computedAt, totalDailyBudget, totalSpendMtd, JSON.stringify(campaignSnapshots));
+  ).run(monthlyBudget, chatgptAdsSpend, currency, computedAt, totalDailyBudget, totalSpendMtd, JSON.stringify(campaignSnapshots));
 
   return {
     computedAt,
     monthlyBudget,
+    chatgptAdsSpend,
+    chatgptAdsAuto,
     currency,
     totalDailyBudget,
     totalSpendMtd,
@@ -394,31 +417,49 @@ export function getBudgetNavigatorState(): BudgetNavigatorState | null {
   const db = getDb();
   const row = db.prepare(`SELECT * FROM budget_navigator_state WHERE id = 1`).get() as
     | {
-        monthly_budget: number;
-        currency: string;
-        computed_at: string | null;
-        total_daily_budget: number;
-        total_spend_mtd: number;
-        campaign_snapshots: string;
-      }
+      monthly_budget: number;
+      chatgpt_ads_spend: number;
+      currency: string;
+      computed_at: string | null;
+      total_daily_budget: number;
+      total_spend_mtd: number;
+      campaign_snapshots: string;
+    }
     | undefined;
   if (!row) return null;
   const computedAtMs = row.computed_at ? new Date(row.computed_at).getTime() : 0;
+  // El gasto de ChatGPT se refresca con cada sync (cada hora), no solo al
+  // recalcular: se sustituye en el total guardado para que no quede atrasado.
+  const storedChatgpt = row.chatgpt_ads_spend ?? 0;
+  const chatgpt = resolveChatgptAdsSpend(storedChatgpt);
   return {
     computedAt: row.computed_at ?? "",
     monthlyBudget: row.monthly_budget,
+    chatgptAdsSpend: chatgpt.spend,
+    chatgptAdsAuto: chatgpt.auto,
     currency: row.currency,
     totalDailyBudget: row.total_daily_budget,
-    totalSpendMtd: row.total_spend_mtd,
+    totalSpendMtd: row.total_spend_mtd - storedChatgpt + chatgpt.spend,
     campaignSnapshots: JSON.parse(row.campaign_snapshots || "[]"),
     isStale: !row.computed_at || Date.now() - computedAtMs > STALE_MS,
   };
 }
 
-export function setMasterBudget(monthlyBudget: number): void {
+export function setMasterBudget(monthlyBudget: number, chatgptAdsSpend: number): void {
   const db = getDb();
+  const current = db
+    .prepare(`SELECT chatgpt_ads_spend, total_spend_mtd FROM budget_navigator_state WHERE id = 1`)
+    .get() as { chatgpt_ads_spend: number; total_spend_mtd: number } | undefined;
+  const currentChatgptAdsSpend = current?.chatgpt_ads_spend ?? 0;
+  const currentTotalSpend = current?.total_spend_mtd ?? 0;
+  const nextTotalSpend = current
+    ? currentTotalSpend - currentChatgptAdsSpend + chatgptAdsSpend
+    : chatgptAdsSpend;
   db.prepare(
-    `INSERT INTO budget_navigator_state (id, monthly_budget) VALUES (1, ?)
-     ON CONFLICT (id) DO UPDATE SET monthly_budget = excluded.monthly_budget`
-  ).run(monthlyBudget);
+    `INSERT INTO budget_navigator_state (id, monthly_budget, chatgpt_ads_spend, total_spend_mtd) VALUES (1, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET
+       monthly_budget = excluded.monthly_budget,
+       chatgpt_ads_spend = excluded.chatgpt_ads_spend,
+       total_spend_mtd = excluded.total_spend_mtd`
+  ).run(monthlyBudget, chatgptAdsSpend, nextTotalSpend);
 }

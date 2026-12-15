@@ -1,4 +1,5 @@
-import { getGoogleAccounts, getMetaAccounts } from "./env";
+import { syncChatgptAds } from "./chatgpt/sync";
+import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "./env";
 import { googleAdsConnected } from "./google/oauth";
 import { syncGoogleAccount } from "./google/sync";
 import { syncMetaAccount } from "./meta/sync";
@@ -31,6 +32,7 @@ export interface AutoSyncLogEntry {
   dateTo: string;
   meta: AutoSyncAccountResult[];
   google: AutoSyncAccountResult[];
+  chatgpt: AutoSyncAccountResult[];
 }
 
 let lastRun: AutoSyncLogEntry | null = null;
@@ -42,12 +44,12 @@ export function getLastAutoSync(): AutoSyncLogEntry | null {
 
 /** Corre un ciclo de sincronización para todas las cuentas configuradas. */
 export async function runAutoSyncOnce(): Promise<AutoSyncLogEntry> {
-  if (running) return lastRun ?? { at: new Date().toISOString(), dateFrom: "", dateTo: "", meta: [], google: [] };
+  if (running) return lastRun ?? { at: new Date().toISOString(), dateFrom: "", dateTo: "", meta: [], google: [], chatgpt: [] };
   running = true;
 
   const windowDays = Number(process.env.AUTO_SYNC_WINDOW_DAYS) || DEFAULT_WINDOW_DAYS;
   const { dateFrom, dateTo } = rollingWindow(windowDays);
-  const entry: AutoSyncLogEntry = { at: new Date().toISOString(), dateFrom, dateTo, meta: [], google: [] };
+  const entry: AutoSyncLogEntry = { at: new Date().toISOString(), dateFrom, dateTo, meta: [], google: [], chatgpt: [] };
 
   try {
     for (const accountId of getMetaAccounts()) {
@@ -73,13 +75,24 @@ export async function runAutoSyncOnce(): Promise<AutoSyncLogEntry> {
         }
       }
     }
+
+    if (chatgptAdsConfigured()) {
+      try {
+        const result = await syncChatgptAds(dateFrom, dateTo);
+        entry.chatgpt.push({ accountId: result.accountId, ok: true });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        entry.chatgpt.push({ accountId: "chatgpt", ok: false, error });
+        console.error(`[auto-sync] ChatGPT Ads fallo:`, error);
+      }
+    }
   } finally {
     running = false;
   }
 
   lastRun = entry;
   console.log(
-    `[auto-sync] ${entry.at} listo (${dateFrom} a ${dateTo}) - Meta: ${entry.meta.filter((r) => r.ok).length}/${entry.meta.length} - Google: ${entry.google.filter((r) => r.ok).length}/${entry.google.length}`
+    `[auto-sync] ${entry.at} listo (${dateFrom} a ${dateTo}) - Meta: ${entry.meta.filter((r) => r.ok).length}/${entry.meta.length} - Google: ${entry.google.filter((r) => r.ok).length}/${entry.google.length} - ChatGPT: ${entry.chatgpt.filter((r) => r.ok).length}/${entry.chatgpt.length}`
   );
   return entry;
 }
@@ -98,7 +111,7 @@ declare global {
 export function startAutoSync() {
   if (globalThis.__autoSyncTimer) return; // ya esta corriendo (evita duplicar en hot-reload)
   if (process.env.AUTO_SYNC_DISABLED === "1") return;
-  if (getMetaAccounts().length === 0 && getGoogleAccounts().length === 0) return;
+  if (getMetaAccounts().length === 0 && getGoogleAccounts().length === 0 && !chatgptAdsConfigured()) return;
 
   const minutes = Number(process.env.AUTO_SYNC_INTERVAL_MINUTES) || DEFAULT_INTERVAL_MINUTES;
   const windowDays = Number(process.env.AUTO_SYNC_WINDOW_DAYS) || DEFAULT_WINDOW_DAYS;

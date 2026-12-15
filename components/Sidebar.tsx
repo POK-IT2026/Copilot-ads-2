@@ -24,6 +24,7 @@ const META_ITEMS: NavItem[] = [
 const OVERVIEW_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard central", exact: true },
   { href: "/budget-navigator", label: "Budget Navigator" },
+  { href: "/editor", label: "Editor de campañas" },
 ];
 const GOOGLE_ITEMS: NavItem[] = [
   { href: "/google-ads", label: "Dashboard", exact: true },
@@ -33,6 +34,8 @@ const GOOGLE_ITEMS: NavItem[] = [
   { href: "/google-ads/top-performers", label: "Top performance" },
   { href: "/google-ads/recommendations", label: "Recomendaciones" },
 ];
+
+const CHATGPT_ITEMS: NavItem[] = [{ href: "/chatgpt-ads", label: "Dashboard", exact: true }];
 
 function NavSection({
   title,
@@ -108,6 +111,7 @@ export default function Sidebar() {
           <NavSection title="Central" items={OVERVIEW_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Meta Ads" items={META_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Google" items={GOOGLE_ITEMS} pathname={pathname} qs={qs} />
+          <NavSection title="ChatGPT Ads" items={CHATGPT_ITEMS} pathname={pathname} qs={qs} />
         </nav>
         <p className="px-3 text-[11px] text-sidebar-ink/40">SQLite local · sin marcas</p>
       </aside>

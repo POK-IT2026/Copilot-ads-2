@@ -27,5 +27,5 @@ npm-debug.log*
 .claude/skills/
 skills-lock.json
 
-# logs del servidor de desarrollo (no van al repo)
-dev-server.*.log
+# logs locales y del servidor de desarrollo (no van al repo)
+*.log

@@ -6,6 +6,11 @@ export function getMetaAccounts(): string[] {
     .map((id) => (id.startsWith("act_") ? id : `act_${id}`));
 }
 
+/** ChatGPT Ads: la key ya está ligada a una sola cuenta, no hay lista de IDs. */
+export function chatgptAdsConfigured(): boolean {
+  return Boolean(process.env.OPENAI_ADS_API_KEY?.trim());
+}
+
 export function getGoogleAccounts(): string[] {
   return (process.env.GOOGLE_ADS_CUSTOMER_IDS ?? "")
     .split(",")

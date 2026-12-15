@@ -26,6 +26,7 @@ const OVERVIEW_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard central", exact: true },
   { href: "/budget-navigator", label: "Budget Navigator", exact: true },
   { href: "/budget-navigator/portfolios", label: "Portfolios" },
+  { href: "/editor", label: "Editor de campañas" },
 ];
 const GOOGLE_ITEMS: NavItem[] = [
   { href: "/google-ads", label: "Dashboard", exact: true },
@@ -35,6 +36,8 @@ const GOOGLE_ITEMS: NavItem[] = [
   { href: "/google-ads/top-performers", label: "Top performance" },
   { href: "/google-ads/recommendations", label: "Recomendaciones" },
 ];
+
+const CHATGPT_ITEMS: NavItem[] = [{ href: "/chatgpt-ads", label: "Dashboard", exact: true }];
 
 function isActive(item: NavItem, pathname: string): boolean {
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
@@ -162,6 +165,7 @@ export default function Sidebar() {
           <NavSection title="Central" items={OVERVIEW_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Meta Ads" items={META_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Google Ads" items={GOOGLE_ITEMS} pathname={pathname} qs={qs} />
+          <NavSection title="ChatGPT Ads" items={CHATGPT_ITEMS} pathname={pathname} qs={qs} />
         </nav>
 
         {/* Footer branded */}

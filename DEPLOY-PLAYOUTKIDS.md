@@ -90,6 +90,26 @@ Ocupan poco, así que no urge.
 
 El naming difiere entre máquinas y confundirlo hace perder tiempo:
 
-- **Mac** `~/Herd/media-suite/CopilotADS`: `fork` es el nuestro, `upstream` es el de
-  Raúl, `v0` es el repo viejo.
+- **Mac** `~/Herd/media-suite/CopilotADS`: `fork` es el nuestro, `raul` es el repo
+  actual de Raúl (`raulquinatzi-stack/CopilotADS`, desde dic-2026), `upstream` es su
+  repo anterior (`traficker-Herstyler/Copilit-ads-2`) y `v0` es el repo viejo.
 - **VPS**: `origin` es el nuestro.
+
+## Sync con Raúl · 15-dic-2026 (`raul/main` 10a2ccc)
+
+Su repo nuevo parte del 2-sep: no trae sus commits del 17-sep (portafolios, metas,
+curva y pronóstico del Budget Navigator). El merge conserva los dos.
+
+- Lo nuevo: gasto de ChatGPT Ads (`/chatgpt-ads`), editor de campañas (`/editor`) y
+  análisis con IA por OpenRouter (se quita `@anthropic-ai/sdk`).
+- Variables nuevas en `.env.production` del VPS (el `env_file` del compose): `OPENAI_ADS_API_KEY` (ChatGPT Ads),
+  `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_MODELS`. Sin ellas esas
+  secciones quedan apagadas; `ANTHROPIC_*` ya no se usa.
+- **El editor escribe en las cuentas reales** (estado, presupuesto diario, nombre y
+  fecha de fin) con los tokens del `.env.production`. Si el sandbox tiene los mismos tokens,
+  toca las mismas cuentas: ahí solo se prueba la lectura y la vista previa.
+- Ajustes nuestros: `apiFetch` en lo nuevo (basePath `/media`), Sidebar con
+  Portfolios + Editor + ChatGPT Ads, y `/api/editor/apply` solo acepta
+  `application/json` (un formulario de otro sitio no puede aplicar cambios).
+- Tablas nuevas en SQLite (`chatgpt_ads_*`, `campaign_change_log`) y columna
+  `budget_navigator_state.chatgpt_ads_spend`: las crea la app al arrancar.

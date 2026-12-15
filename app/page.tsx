@@ -5,7 +5,13 @@ import SpendChart from "@/components/SpendChart";
 import Link from "next/link";
 import { BASE_PATH } from "@/lib/api-fetch";
 import { addDays, getComparisonPeriod, getPeriodLengthDays, type ComparePreset } from "@/lib/dateRanges";
-import { getGoogleAccounts, getMetaAccounts } from "@/lib/env";
+import {
+  EMPTY_CHATGPT_KPIS,
+  getChatgptAccountId,
+  getChatgptDailySeries,
+  getChatgptKpis,
+} from "@/lib/chatgpt/queries";
+import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "@/lib/env";
 import { type SearchParams } from "@/lib/filters";
 import { fmtDecimal, fmtInt, fmtMoney, fmtPercent } from "@/lib/format";
 import { getGoogleDailySeries, getGoogleKpis } from "@/lib/google/queries";
@@ -86,6 +92,7 @@ export default async function Home({
   const { dateFrom, dateTo } = resolveDates(sp);
   const metaAccount = getMetaAccounts()[0] ?? "";
   const googleAccount = getGoogleAccounts()[0] ?? "";
+  const chatgptAccount = chatgptAdsConfigured() ? getChatgptAccountId() ?? "" : "";
   const googleReady = googleOAuthReady();
   const googleConnected = googleAdsConnected();
   const googleError = getParam(sp, "google_error");
@@ -170,17 +177,32 @@ export default async function Home({
       ? getGoogleDailySeries(googleAccount, previousPeriod.dateFrom, previousPeriod.dateTo)
       : [];
 
-  const totalSpend = meta.spend + google.cost;
+  const chatgpt = chatgptAccount
+    ? getChatgptKpis(chatgptAccount, dateFrom, dateTo)
+    : EMPTY_CHATGPT_KPIS;
+  const previousChatgpt = chatgptAccount
+    ? getChatgptKpis(chatgptAccount, previousPeriod.dateFrom, previousPeriod.dateTo)
+    : EMPTY_CHATGPT_KPIS;
+  const chatgptSeries = chatgptAccount
+    ? getChatgptDailySeries(chatgptAccount, dateFrom, dateTo)
+    : [];
+  const previousChatgptSeries = chatgptAccount
+    ? getChatgptDailySeries(chatgptAccount, previousPeriod.dateFrom, previousPeriod.dateTo)
+    : [];
+
+  const totalSpend = meta.spend + google.cost + chatgpt.spend;
   // Contactos totales = leads de Meta + mensajes de Meta iniciados + conversiones de Google.
   // meta.results ya es leads + messages (ver lib/meta/sync.ts), así que sumarlo con
   // google.conversions da el total de contactos generados por ambas plataformas.
-  const totalContacts = meta.results + google.conversions;
-  const totalClicks = meta.clicks + google.clicks;
+  // Las conversiones de ChatGPT Ads también cuentan como contactos (campaña de leads).
+  const totalContacts = meta.results + google.conversions + chatgpt.conversions;
+  const totalClicks = meta.clicks + google.clicks + chatgpt.clicks;
   const globalCpl = totalContacts > 0 ? totalSpend / totalContacts : 0;
   const globalCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
-  const previousSpend = previousMeta.spend + previousGoogle.cost;
-  const previousContacts = previousMeta.results + previousGoogle.conversions;
-  const previousClicks = previousMeta.clicks + previousGoogle.clicks;
+  const previousSpend = previousMeta.spend + previousGoogle.cost + previousChatgpt.spend;
+  const previousContacts =
+    previousMeta.results + previousGoogle.conversions + previousChatgpt.conversions;
+  const previousClicks = previousMeta.clicks + previousGoogle.clicks + previousChatgpt.clicks;
   const previousGlobalCpl = previousContacts > 0 ? previousSpend / previousContacts : 0;
   const previousGlobalCpc = previousClicks > 0 ? previousSpend / previousClicks : 0;
 
@@ -189,6 +211,10 @@ export default async function Home({
   const previousMetaByDate = new Map(previousMetaSeries.map((point) => [point.date, point]));
   const previousGoogleByDate = new Map(
     previousGoogleSeries.map((point) => [point.date, point])
+  );
+  const chatgptByDate = new Map(chatgptSeries.map((point) => [point.date, point]));
+  const previousChatgptByDate = new Map(
+    previousChatgptSeries.map((point) => [point.date, point])
   );
   const days = getPeriodLengthDays(dateFrom, dateTo);
   const currentDates = Array.from({ length: days }, (_, index) => addDays(dateFrom, index));
@@ -199,12 +225,22 @@ export default async function Home({
     const googlePoint = googleByDate.get(date);
     const previousMetaPoint = previousMetaByDate.get(previousDate);
     const previousGooglePoint = previousGoogleByDate.get(previousDate);
-    const spend = (metaPoint?.spend ?? 0) + (googlePoint?.spend ?? 0);
-    const conversions = (metaPoint?.results ?? 0) + (googlePoint?.conversions ?? 0);
+    const chatgptPoint = chatgptByDate.get(date);
+    const previousChatgptPoint = previousChatgptByDate.get(previousDate);
+    const spend =
+      (metaPoint?.spend ?? 0) + (googlePoint?.spend ?? 0) + (chatgptPoint?.spend ?? 0);
+    const conversions =
+      (metaPoint?.results ?? 0) +
+      (googlePoint?.conversions ?? 0) +
+      (chatgptPoint?.conversions ?? 0);
     const previousDailySpend =
-      (previousMetaPoint?.spend ?? 0) + (previousGooglePoint?.spend ?? 0);
+      (previousMetaPoint?.spend ?? 0) +
+      (previousGooglePoint?.spend ?? 0) +
+      (previousChatgptPoint?.spend ?? 0);
     const previousDailyConversions =
-      (previousMetaPoint?.results ?? 0) + (previousGooglePoint?.conversions ?? 0);
+      (previousMetaPoint?.results ?? 0) +
+      (previousGooglePoint?.conversions ?? 0) +
+      (previousChatgptPoint?.conversions ?? 0);
     return {
       date,
       spend: conversions > 0 ? spend / conversions : 0,
@@ -217,11 +253,15 @@ export default async function Home({
     const previousDate = addDays(previousPeriod.dateFrom, index);
     return {
       date,
-      spend: (metaByDate.get(date)?.spend ?? 0) + (googleByDate.get(date)?.spend ?? 0),
+      spend:
+        (metaByDate.get(date)?.spend ?? 0) +
+        (googleByDate.get(date)?.spend ?? 0) +
+        (chatgptByDate.get(date)?.spend ?? 0),
       previousDate,
       previousSpend:
         (previousMetaByDate.get(previousDate)?.spend ?? 0) +
-        (previousGoogleByDate.get(previousDate)?.spend ?? 0),
+        (previousGoogleByDate.get(previousDate)?.spend ?? 0) +
+        (previousChatgptByDate.get(previousDate)?.spend ?? 0),
     };
   });
   // Contactos totales diarios = resultados de Meta (leads + mensajes) + conversiones de Google.
@@ -229,11 +269,15 @@ export default async function Home({
     const previousDate = addDays(previousPeriod.dateFrom, index);
     return {
       date,
-      spend: (metaByDate.get(date)?.results ?? 0) + (googleByDate.get(date)?.conversions ?? 0),
+      spend:
+        (metaByDate.get(date)?.results ?? 0) +
+        (googleByDate.get(date)?.conversions ?? 0) +
+        (chatgptByDate.get(date)?.conversions ?? 0),
       previousDate,
       previousSpend:
         (previousMetaByDate.get(previousDate)?.results ?? 0) +
-        (previousGoogleByDate.get(previousDate)?.conversions ?? 0),
+        (previousGoogleByDate.get(previousDate)?.conversions ?? 0) +
+        (previousChatgptByDate.get(previousDate)?.conversions ?? 0),
     };
   });
   const comparisonRows: Array<{
@@ -269,6 +313,22 @@ export default async function Home({
       previous: previousGoogle.conversions,
       kind: "decimal",
     },
+    ...(chatgptAccount
+      ? [
+          {
+            label: "Gasto ChatGPT Ads",
+            current: chatgpt.spend,
+            previous: previousChatgpt.spend,
+            kind: "money" as const,
+          },
+          {
+            label: "Conversiones ChatGPT Ads",
+            current: chatgpt.conversions,
+            previous: previousChatgpt.conversions,
+            kind: "decimal" as const,
+          },
+        ]
+      : []),
     {
       label: "CPC global",
       current: globalCpc,
@@ -284,7 +344,7 @@ export default async function Home({
         <div>
           <h1 className="text-xl font-semibold text-ink">Dashboard central</h1>
           <p className="text-sm text-muted">
-            Meta + Google Ads - {dateFrom} a {dateTo}
+            Meta + Google{chatgptAccount ? " + ChatGPT" : ""} Ads - {dateFrom} a {dateTo}
           </p>
           <p className="text-xs text-muted">
             Comparado contra {previousPeriod.dateFrom} a {previousPeriod.dateTo}
@@ -292,6 +352,7 @@ export default async function Home({
         </div>
         <div className="text-xs text-muted">
           Meta: {metaAccount || "sin cuenta"} | Google: {googleAccount || "sin cuenta"}
+          {chatgptAccount ? ` | ChatGPT: ${chatgptAccount}` : ""}
         </div>
         <a
           href={exportHref}
@@ -346,6 +407,14 @@ export default async function Home({
           sub={`Ant. ${fmtMoney(previousGoogle.cost)}`}
           delta={kpiDelta(google.cost, previousGoogle.cost, true)}
         />
+        {chatgptAccount && (
+          <KpiCard
+            label="Gasto ChatGPT"
+            value={fmtMoney(chatgpt.spend)}
+            sub={`Ant. ${fmtMoney(previousChatgpt.spend)} | ${fmtDecimal(chatgpt.conversions)} conv.`}
+            delta={kpiDelta(chatgpt.spend, previousChatgpt.spend, true)}
+          />
+        )}
         <KpiCard
           label="CPC global"
           value={fmtMoney(globalCpc)}
@@ -358,7 +427,7 @@ export default async function Home({
         <div className="xl:col-span-2">
           <SpendChart
             data={contactsSeries}
-            title="Contactos totales (Meta + Google, incluye mensajes)"
+            title={`Contactos totales (Meta + Google${chatgptAccount ? " + ChatGPT" : ""}, incluye mensajes)`}
             previousLabel="Periodo anterior"
             valueFormat="count"
           />

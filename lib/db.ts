@@ -246,6 +246,57 @@ CREATE TABLE IF NOT EXISTS google_ads_recommendations (
 );
 CREATE INDEX IF NOT EXISTS idx_google_recs ON google_ads_recommendations (account_id, status);
 
+CREATE TABLE IF NOT EXISTS chatgpt_ads_sync_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id TEXT NOT NULL DEFAULT '',
+  date_from TEXT NOT NULL,
+  date_to TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','success','error')),
+  error TEXT,
+  campaigns_rows INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT
+);
+
+-- Gasto diario por campaña de ChatGPT Ads. ctr se guarda en % (igual que
+-- Meta), aunque la API lo entrega como ratio (0.04 = 4%).
+CREATE TABLE IF NOT EXISTS chatgpt_ads_campaign_daily (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id TEXT NOT NULL,
+  campaign_id TEXT NOT NULL,
+  campaign_name TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'MXN',
+  spend REAL NOT NULL DEFAULT 0,
+  impressions INTEGER NOT NULL DEFAULT 0,
+  clicks INTEGER NOT NULL DEFAULT 0,
+  conversions REAL NOT NULL DEFAULT 0,
+  ctr REAL NOT NULL DEFAULT 0,
+  cpc REAL NOT NULL DEFAULT 0,
+  cpm REAL NOT NULL DEFAULT 0,
+  cpa REAL NOT NULL DEFAULT 0,
+  synced_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (account_id, campaign_id, date)
+);
+CREATE INDEX IF NOT EXISTS idx_chatgpt_campaign_daily ON chatgpt_ads_campaign_daily (account_id, date);
+
+-- Historial del editor de campañas: un renglón por cada cambio aplicado
+-- (o intentado) sobre Meta, Google o ChatGPT Ads. changes es un JSON con
+-- [{ field, label, from, to }].
+CREATE TABLE IF NOT EXISTS campaign_change_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform TEXT NOT NULL CHECK (platform IN ('meta','google','chatgpt')),
+  account_id TEXT NOT NULL DEFAULT '',
+  level TEXT NOT NULL CHECK (level IN ('campaign','group','ad')),
+  entity_id TEXT NOT NULL,
+  entity_name TEXT NOT NULL DEFAULT '',
+  changes TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL CHECK (status IN ('success','error')),
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_change_log_created ON campaign_change_log (created_at);
+
 -- Fila única (id=1): último snapshot calculado por Budget Navigator.
 -- campaign_snapshots guarda un JSON (mismo patrón que kpi_snapshot en
 -- recomendaciones) en vez de una tabla normalizada -- es solo el último
@@ -253,6 +304,7 @@ CREATE INDEX IF NOT EXISTS idx_google_recs ON google_ads_recommendations (accoun
 CREATE TABLE IF NOT EXISTS budget_navigator_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   monthly_budget REAL NOT NULL DEFAULT 0,
+  chatgpt_ads_spend REAL NOT NULL DEFAULT 0,
   currency TEXT NOT NULL DEFAULT 'MXN',
   computed_at TEXT,
   total_daily_budget REAL NOT NULL DEFAULT 0,
@@ -305,6 +357,16 @@ function createDb(): Database.Database {
 }
 
 function migrateDb(db: Database.Database) {
+  const budgetColumns = new Set(
+    db
+      .prepare(`PRAGMA table_info(budget_navigator_state)`)
+      .all()
+      .map((row) => String((row as { name: string }).name))
+  );
+  if (!budgetColumns.has("chatgpt_ads_spend")) {
+    db.exec(`ALTER TABLE budget_navigator_state ADD COLUMN chatgpt_ads_spend REAL NOT NULL DEFAULT 0`);
+  }
+
   const metricColumns = [
     ["leads", "INTEGER NOT NULL DEFAULT 0"],
     ["messages", "INTEGER NOT NULL DEFAULT 0"],

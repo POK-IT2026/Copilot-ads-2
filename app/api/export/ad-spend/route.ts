@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { addDays, getPeriodLengthDays } from "@/lib/dateRanges";
-import { getGoogleAccounts, getMetaAccounts } from "@/lib/env";
+import { getChatgptAccountId, getChatgptDailySeries } from "@/lib/chatgpt/queries";
+import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "@/lib/env";
 import { getGoogleDailySeries } from "@/lib/google/queries";
 import { googleAdsConnected } from "@/lib/google/oauth";
 import { getMetaDailySeries } from "@/lib/meta/queries";
@@ -53,21 +54,30 @@ export async function GET(request: Request) {
       ? getGoogleDailySeries(googleAccount, dateFrom, dateTo)
       : [];
 
+  const chatgptAccount = chatgptAdsConfigured() ? getChatgptAccountId() ?? "" : "";
+  const chatgptSeries = chatgptAccount
+    ? getChatgptDailySeries(chatgptAccount, dateFrom, dateTo)
+    : [];
+
   const metaByDate = new Map(metaSeries.map((point) => [point.date, point]));
   const googleByDate = new Map(googleSeries.map((point) => [point.date, point]));
+  const chatgptByDate = new Map(chatgptSeries.map((point) => [point.date, point]));
   const days = getPeriodLengthDays(dateFrom, dateTo);
 
   const rows = Array.from({ length: days }, (_, index) => {
     const date = addDays(dateFrom, index);
     const metaSpend = metaByDate.get(date)?.spend ?? 0;
     const googleSpend = googleByDate.get(date)?.spend ?? 0;
+    const chatgptSpend = chatgptByDate.get(date)?.spend ?? 0;
     return [
       date,
       metaAccount,
       money(metaSpend),
       googleAccount,
       money(googleSpend),
-      money(metaSpend + googleSpend),
+      chatgptAccount,
+      money(chatgptSpend),
+      money(metaSpend + googleSpend + chatgptSpend),
     ];
   });
 
@@ -77,6 +87,8 @@ export async function GET(request: Request) {
     "gasto_meta",
     "cuenta_google",
     "gasto_google",
+    "cuenta_chatgpt",
+    "gasto_chatgpt",
     "gasto_total",
   ];
   const csv = [header, ...rows]

@@ -142,7 +142,11 @@ export default async function BudgetNavigatorPage() {
 
       <section className="rounded-lg border border-line bg-surface p-4">
         <h2 className="mb-2 text-sm font-semibold text-ink">Presupuesto maestro</h2>
-        <MasterBudgetForm currentMonthlyBudget={state.monthlyBudget} />
+        <MasterBudgetForm
+          currentMonthlyBudget={state.monthlyBudget}
+          currentChatgptAdsSpend={state.chatgptAdsSpend}
+          chatgptAdsAuto={state.chatgptAdsAuto}
+        />
       </section>
 
       <section className="rounded-lg border border-line bg-surface p-4">

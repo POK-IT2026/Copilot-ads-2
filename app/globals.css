@@ -49,3 +49,29 @@ h1, h2, h3 {
   font-weight: 800;
 }
 h1 { letter-spacing: -0.03em; }
+
+/* Menú lateral · barra de desplazamiento delgada sobre el azul, sin carril gris.
+   Tenue en reposo y más marcada al pasar el cursor por el menú. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.sidebar-scroll:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+}
+/* Navegadores sin scrollbar-color (Safari anterior a 18.2) */
+@supports not (scrollbar-color: auto) {
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+  }
+  .sidebar-scroll:hover::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.4);
+  }
+}

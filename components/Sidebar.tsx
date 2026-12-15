@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMobileNav } from "./MobileNav";
+import { BASE_PATH } from "@/lib/api-fetch";
 
 interface NavItem {
   href: string;
@@ -135,18 +136,20 @@ export default function Sidebar() {
           open ? "translate-x-0" : ""
         }`}
       >
-        {/* Brand header · logo brand yellow + nombre PlayOut Kids */}
+        {/* Brand header · logotipo oficial PlayOut Kids (blanco) + Media Suite.
+            <img> plano: los archivos de /public no reciben el basePath solos. */}
         <Link href={qs ? `/?${qs}` : "/"} className="flex items-center gap-3 px-3 pb-4 border-b border-white/10">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-brand font-black text-brand-ink text-base shadow-lg shadow-brand/30 tracking-tight">
-            P
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[15px] font-extrabold text-white tracking-tight leading-tight">
-              PlayOut Kids
-            </div>
-            <div className="text-[10px] font-bold uppercase tracking-[1.5px] text-white/60 mt-0.5">
-              Media Suite
-            </div>
+          <img
+            src={`${BASE_PATH}/playout-logo-blanco.png`}
+            alt="PlayOut Kids"
+            width={110}
+            height={42}
+            className="h-[42px] w-auto shrink-0"
+          />
+          <div className="border-l border-white/20 pl-3 text-[10px] font-bold uppercase leading-[1.35] tracking-[1.5px] text-white/70">
+            Media
+            <br />
+            Suite
           </div>
         </Link>
 
@@ -161,7 +164,7 @@ export default function Sidebar() {
           Volver a Suite
         </a>
 
-        <nav className="mt-2 flex-1 overflow-y-auto">
+        <nav className="sidebar-scroll mt-2 flex-1 overflow-y-auto">
           <NavSection title="Central" items={OVERVIEW_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Meta Ads" items={META_ITEMS} pathname={pathname} qs={qs} />
           <NavSection title="Google Ads" items={GOOGLE_ITEMS} pathname={pathname} qs={qs} />

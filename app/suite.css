@@ -265,7 +265,9 @@
 
 /* presupuesto */
 .ms-month { padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 26px; flex: none; }
-.ms-figs { display: flex; gap: 28px; margin-bottom: 14px; }
+.ms-month-l { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.ms-figs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; margin-bottom: 14px; }
+.ms-figs > div + div { border-left: 1px solid var(--ms-line); padding-left: 18px; }
 .ms-figs span { display: block; color: var(--ms-mut); font-size: 12px; white-space: nowrap; }
 .ms-figs b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; }
 .ms-figs small { display: block; font-size: 12px; color: var(--ms-mut); white-space: nowrap; }
@@ -275,6 +277,20 @@
 .ms-rayas { background: repeating-linear-gradient(-45deg, #c9d0f6 0 5px, #e3e8ff 5px 10px) !important; }
 .ms-bar-mk { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--ms-ink); }
 .ms-bar-mk span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11.5px; font-weight: 600; white-space: nowrap; padding-bottom: 2px; }
+.ms-days { flex: 1; min-height: 84px; display: flex; gap: 4px; }
+.ms-days > div { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.ms-days-b { flex: 1; min-height: 0; margin-top: 16px; display: flex; flex-direction: column-reverse; position: relative; border-bottom: 1px solid var(--ms-line); }
+.ms-days-b i { display: block; flex: none; }
+.ms-days-b i:last-of-type { border-radius: 3px 3px 0 0; }
+.ms-days-b b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.ms-days small { font-size: 11px; line-height: 15px; color: var(--ms-mut); text-align: center; }
+.ms-days .on small { color: var(--ms-ink); font-weight: 700; }
+.ms-days em { position: absolute; bottom: calc(100% - 12px); left: 50%; transform: translateX(-50%); z-index: 5; display: none; padding: 6px 10px; border-radius: 8px; background: var(--ms-ink); color: #fff; font-size: 11.5px; font-style: normal; white-space: nowrap; pointer-events: none; }
+.ms-days em strong { display: block; font-weight: 600; }
+.ms-days > div:hover { background: var(--ms-line2); }
+.ms-days > div:hover em { display: block; }
+.ms-days > div:nth-child(-n+3) em { left: 0; transform: none; }
+.ms-days > div:nth-last-child(-n+3) em { left: auto; right: 0; transform: none; }
 .ms-keys { display: flex; gap: 6px 16px; margin-top: 12px; font-size: 12px; color: var(--ms-mut); flex-wrap: wrap; }
 .ms-keys b { color: var(--ms-ink); font-weight: 600; }
 .ms-month-f { border-left: 1px solid var(--ms-line); padding-left: 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
@@ -356,6 +372,7 @@
   .ms-figs { margin-bottom: 6px; }
   .ms-bar { margin-top: 28px; height: 18px; }
   .ms-keys { margin-top: 9px; }
+  .ms-days { min-height: 66px; }
   .ms-month-f { gap: 7px; }
   .ms-month-f small { display: none; }
   .ms-goal { padding: 5px 14px; }
@@ -372,6 +389,9 @@
   .ms-reach { display: none; }
 }
 @media (max-height: 690px) {
+  .ms-month-f { gap: 5px; }
+  .ms-month-f .ms-field > span { margin-bottom: 3px; }
+  .ms-days { min-height: 52px; }
   .ms-sim { padding-bottom: 8px; }
   .ms-sim-l { gap: 7px; }
   .ms-sim-l small, .ms-sim-l > .ms-mut, .ms-res small { display: none !important; }
@@ -382,6 +402,14 @@
   .ms-goal { padding: 3px 14px; }
   .ms-goal .ms-in { height: 30px; }
 }
+@media (max-height: 640px) {
+  .ms-month { padding: 8px 18px; }
+  .ms-month-f { gap: 4px; }
+  .ms-month-f .ms-in, .ms-month-f .ms-btn { height: 30px; }
+  .ms-month-f .ms-field > span { margin-bottom: 1px; }
+  .ms-sim { padding-bottom: 4px; }
+  .ms-sim-l { gap: 5px; }
+}
 /* anchos: se mide el contenido, no la ventana (el menú también ocupa) */
 @container msmain (max-width: 1120px) {
   .ms-hide-1 { display: none; }
@@ -389,7 +417,7 @@
   .ms-kpi-v > b { font-size: 23px; }
   .ms-kpi-l u { display: none; }
   .ms-kpi-s { font-size: 11.5px; }
-  .ms-figs { gap: 18px; }
+  .ms-figs > div + div { padding-left: 12px; }
   .ms-figs b { font-size: 17px; }
 }
 @container msmain (max-width: 1060px) {
@@ -403,13 +431,17 @@
   .ms-row, .ms-row.c3, .ms-row.cg, .ms-row.c2, .ms-alerts, .ms-month, .ms-sim { grid-template-columns: minmax(0, 1fr); flex: none; }
   .ms-col { min-height: auto; }
   .ms-month-f { border-left: 0; padding-left: 0; }
-  .ms-figs { flex-wrap: wrap; }
+  .ms-figs { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 0; }
+  .ms-figs > div + div { border-left: 0; padding-left: 0; }
   .ms-chart { height: 240px; flex: none; }
   .ms-hb { min-height: 170px; }
   .ms-filters, .ms-hero { flex-wrap: wrap; }
   .ms-alert { max-height: none; }
 }
 @container msmain (max-width: 620px) {
+  .ms-days { gap: 2px; }
+  .ms-days small { overflow: visible; white-space: nowrap; }
+  .ms-days > div:not(:nth-child(5n + 1)) small { visibility: hidden; }
   /* celular: nombre, gasto y costo; lo demás está al abrir el renglón */
   .ms-t6 :is(col, th, td):is(:nth-child(3), :nth-child(5), :nth-child(6)), .ms-t4 :is(col, th, td):nth-child(3), .ms-edit :is(col, th, td):nth-child(4) { display: none; }
   .ms-tabs { max-width: 100%; overflow-x: auto; }

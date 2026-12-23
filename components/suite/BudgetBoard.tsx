@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import type { AlertGroup } from "@/lib/alerts";
 import type { BudgetView } from "@/lib/budgetNavigator/view";
 import { fmtDecimal, fmtMoney, fmtPct, fmtPesos } from "@/lib/format";
+import { fmtDay } from "@/lib/period";
 import { PLATFORM_INFO } from "@/lib/platforms";
 import ActionDrawer from "./ActionDrawer";
 import BudgetSimulator from "./BudgetSimulator";
@@ -53,12 +54,12 @@ function Month({ view }: { view: BudgetView }) {
 
   return (
     <section className="ms-card ms-month">
-      <div>
+      <div className="ms-month-l">
         <div className="ms-figs ms-num">
           <div>
             <span>Consumido</span>
             <b title={fmtMoney(view.consumed)}>{fmtPesos(view.consumed)}</b>
-            <small>{view.budget > 0 ? `${fmtPct((view.consumed / view.budget) * 100, 0)} del presupuesto` : "en el mes"}</small>
+            <small>{view.budget > 0 ? `${fmtPct((view.consumed / view.budget) * 100, 0)} del presupuesto` : "sin presupuesto definido"}</small>
           </div>
           {view.budget > 0 && (
             <div>
@@ -82,10 +83,19 @@ function Month({ view }: { view: BudgetView }) {
           <div>
             <span>Cierre estimado</span>
             <b style={{ color: view.budget > 0 ? (over > 0 ? "var(--ms-rot)" : "var(--ms-azd)") : undefined }}>{fmtPesos(view.projected)}</b>
-            <small>{view.budget > 0 ? (over > 0 ? `${fmtPesos(over)} de más` : `sobrarían ${fmtPesos(-over)}`) : "al ritmo actual"}</small>
+            <small>{view.budget > 0 ? (over > 0 ? `${fmtPesos(over)} de más` : `sobrarían ${fmtPesos(-over)}`) : view.daysLeft === 0 ? "último día del mes" : view.daysLeft === 1 ? "queda 1 día" : `quedan ${view.daysLeft} días`}</small>
           </div>
+          {view.lastMonth && (
+            <div className={view.budget > 0 ? "ms-hide-1" : undefined} title={view.chatgptAuto || !view.chatgptSpend ? undefined : "Sin ChatGPT Ads: su gasto se captura a mano"}>
+              <span>
+                {view.lastMonth.name}, al día {view.lastMonth.day}
+              </span>
+              <b>{fmtPesos(view.lastMonth.toDay)}</b>
+              <small>cerró en {fmtPesos(view.lastMonth.total)}</small>
+            </div>
+          )}
         </div>
-        {view.budget > 0 && (
+        {view.budget > 0 ? (
           <div className="ms-bar">
             <div className="ms-bar-in">
               {view.byPlatform.map((p) => (
@@ -99,8 +109,11 @@ function Month({ view }: { view: BudgetView }) {
               </span>
             </div>
           </div>
+        ) : (
+          <Days view={view} />
         )}
         <div className="ms-keys ms-num">
+          {!view.budget && <span className="ms-hide-1">Gasto por día</span>}
           {view.byPlatform.map((p) => (
             <span className="ms-key" key={p.platform}>
               <i style={{ background: PLATFORM_INFO[p.platform].color }} />
@@ -128,6 +141,39 @@ function Month({ view }: { view: BudgetView }) {
         {state.error && <p style={{ color: "var(--ms-rot)", fontSize: 12 }}>{state.error}</p>}
       </form>
     </section>
+  );
+}
+
+/** Sin presupuesto no hay barra contra qué medir: en su lugar, el gasto de cada día y lo que falta al ritmo actual. */
+function Days({ view }: { view: BudgetView }) {
+  const max = Math.max(1, view.runRate, ...view.days.map((d) => d.total));
+  const peak = view.days.findIndex((d) => d.total === max);
+  const height = (n: number) => `${(n / max) * 100}%`;
+  return (
+    <div className="ms-days ms-num">
+      {view.days.map((d, i) => {
+        const pending = d.date > view.month;
+        return (
+          <div key={d.date} className={d.date === view.month ? "on" : undefined}>
+            <div className="ms-days-b">
+              {i === peak && <b>{fmtPesos(d.total)}</b>}
+              {pending ? (
+                <i className="ms-rayas" style={{ height: height(view.runRate) }} />
+              ) : (
+                d.spend.map((p) => <i key={p.platform} style={{ height: height(p.spend), background: PLATFORM_INFO[p.platform].color }} />)
+              )}
+            </div>
+            <small>{i + 1}</small>
+            <em>
+              <strong>
+                {fmtDay(d.date)} · {fmtPesos(pending ? view.runRate : d.total)}
+              </strong>
+              {pending ? "Al ritmo actual" : d.spend.map((p) => `${PLATFORM_INFO[p.platform].short} ${fmtPesos(p.spend)}`).join(" · ") || "Sin gasto"}
+            </em>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

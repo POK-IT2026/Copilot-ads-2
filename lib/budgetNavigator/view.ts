@@ -3,9 +3,10 @@ import { chatgptAdsConfigured } from "../env";
 import { googleAdsConnected } from "../google/oauth";
 import { totals } from "../metrics";
 import { accountFor, getPlatformSeries } from "../overview";
-import { monthRange, todayMx } from "../period";
+import { addDays } from "../dateRanges";
+import { monthName, monthRange, todayMx } from "../period";
 import type { CampaignCategory } from "../campaignCategory";
-import type { PlatformKey } from "../platforms";
+import { PLATFORM_KEYS, type PlatformKey } from "../platforms";
 import { allocateBudget } from "./allocate";
 import {
   fetchGoogleTracks,
@@ -38,6 +39,10 @@ export interface BudgetView {
   budget: number;
   consumed: number;
   byPlatform: Array<{ platform: PlatformKey; spend: number }>;
+  /** Todos los días del mes; los que faltan van sin gasto. */
+  days: Array<{ date: string; total: number; spend: Array<{ platform: PlatformKey; spend: number }> }>;
+  /** El mes pasado hasta este mismo día y completo; null si no hay datos. */
+  lastMonth: { name: string; day: number; toDay: number; total: number } | null;
   runRate: number;
   daysLeft: number;
   projected: number;
@@ -64,13 +69,25 @@ export async function getBudgetView(): Promise<BudgetView> {
   const state = await currentState();
   const today = todayMx();
   const month = monthRange(today);
-  const mtd = { dateFrom: month.dateFrom, dateTo: today, compareKey: "none" as const, compare: null };
+  const last = monthRange(today, -1);
   const days = Number(month.dateTo.slice(8));
   const day = Number(today.slice(8));
 
-  const byPlatform = (["meta", "google"] as PlatformKey[])
-    .map((platform) => ({ platform, spend: totals(getPlatformSeries(platform, mtd).current).spend }))
-    .concat({ platform: "chatgpt", spend: state.chatgptAdsSpend });
+  // La "comparación" es el mes pasado completo: de ahí salen su total y lo que llevaba a este día.
+  const series = PLATFORM_KEYS.map((platform) =>
+    getPlatformSeries(platform, { dateFrom: month.dateFrom, dateTo: today, compareKey: "month", compare: last })
+  );
+  const byPlatform = series.map((s) => ({
+    platform: s.platform,
+    spend: s.platform === "chatgpt" ? state.chatgptAdsSpend : totals(s.current).spend,
+  }));
+  const byDay = Array.from({ length: days }, (_, i) => {
+    const spend = series.map((s) => ({ platform: s.platform, spend: s.current[i]?.spend ?? 0 })).filter((p) => p.spend > 0);
+    return { date: addDays(month.dateFrom, i), total: spend.reduce((a, p) => a + p.spend, 0), spend };
+  });
+  const lastDay = Math.min(day, Number(last.dateTo.slice(8)));
+  const lastSpend = (n?: number) => series.reduce((a, s) => a + totals((s.previous ?? []).slice(0, n)).spend, 0);
+  const lastTotal = lastSpend();
   const consumed = byPlatform.reduce((a, p) => a + p.spend, 0);
   const daysLeft = days - day;
 
@@ -121,6 +138,8 @@ export async function getBudgetView(): Promise<BudgetView> {
     budget: state.monthlyBudget,
     consumed,
     byPlatform: byPlatform.filter((p) => p.spend > 0 || p.platform !== "chatgpt" || chatgptAdsConfigured()),
+    days: byDay,
+    lastMonth: lastTotal > 0 ? { name: monthName(last.dateFrom).split(" ")[0], day: lastDay, toDay: lastSpend(lastDay), total: lastTotal } : null,
     runRate: state.totalDailyRunRate,
     daysLeft,
     projected: consumed + state.totalDailyRunRate * daysLeft,

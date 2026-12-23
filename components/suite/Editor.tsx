@@ -11,6 +11,7 @@ import Drawer from "./Drawer";
 import { Field, NumberInput, parseNumber } from "./Fields";
 import Icon from "./Icon";
 import Pager from "./Pager";
+import { PlatformName } from "./PlatformChip";
 import { errorText, request } from "./request";
 import { useChange } from "./useChange";
 import { useNavigate } from "./useNavigate";
@@ -60,7 +61,7 @@ export default function Editor({
               title={available.includes(p) ? undefined : "Sin conectar"}
               onClick={() => go({ platform: p, q: undefined })}
             >
-              {PLATFORM_INFO[p].name}
+              <PlatformName platform={p} />
             </button>
           ))}
         </nav>
@@ -341,6 +342,7 @@ function EditDrawer({
     <Drawer
       title={change.phase === "done" ? "Listo" : confirming ? "Revisa el cambio" : `Editar ${label.toLowerCase()}`}
       subtitle={entity.name}
+      platform={platform}
       busy={change.busy}
       onClose={onClose}
       footer={

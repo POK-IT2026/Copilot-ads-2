@@ -5,6 +5,7 @@ import { fmtDay, fmtRange, periodLabel, PERIOD_PRESETS, presetRange, type Compar
 import { PLATFORM_INFO, PLATFORM_KEYS, type PlatformKey } from "@/lib/platforms";
 import Calendar from "./Calendar";
 import Icon from "./Icon";
+import { PlatformName } from "./PlatformChip";
 import Popover, { Options } from "./Popover";
 import { useNavigate } from "./useNavigate";
 
@@ -101,7 +102,7 @@ export default function FilterBar({
           label={
             <>
               <span className="ms-hide-2">Plataforma</span>
-              <b>{platform === "all" ? "Todas" : PLATFORM_INFO[platform].name}</b>
+              <b>{platform === "all" ? "Todas" : <PlatformName platform={platform} />}</b>
             </>
           }
         >
@@ -110,7 +111,7 @@ export default function FilterBar({
               value={platform}
               options={[
                 { key: "all" as const, label: "Todas" },
-                ...PLATFORM_KEYS.map((k) => ({ key: k, label: PLATFORM_INFO[k].name })),
+                ...PLATFORM_KEYS.map((k) => ({ key: k, label: <PlatformName platform={k} /> })),
               ]}
               onPick={(k) => {
                 go({ accountId: undefined }, k === "all" ? "/" : PLATFORM_INFO[k].home);

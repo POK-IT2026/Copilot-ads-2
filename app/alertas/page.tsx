@@ -2,6 +2,7 @@ import AiAnalysis from "@/components/suite/AiAnalysis";
 import AlertsBoard from "@/components/suite/AlertsBoard";
 import PageHero from "@/components/suite/PageHero";
 import { aiAvailable } from "@/lib/ai";
+import { getEvidence } from "@/lib/alertEvidence";
 import { getAlertGroups } from "@/lib/alerts";
 import type { SearchParams } from "@/lib/filters";
 import { accountFor } from "@/lib/overview";
@@ -40,6 +41,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       <AlertsBoard
         key={platform ?? "all"}
         groups={groups}
+        evidence={getEvidence(groups)}
         platform={platform ?? "all"}
         initial={typeof sp.ver === "string" ? sp.ver : undefined}
       />

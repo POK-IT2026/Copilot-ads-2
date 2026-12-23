@@ -142,7 +142,7 @@ export default function Portfolios({ portfolios, campaigns }: { portfolios: Port
                     <tr key={c.key} style={{ height }}>
                       <td>
                         <div className="ms-name">
-                          <PlatformChip platform={c.platform} small />
+                          <PlatformChip platform={c.platform} size="s" />
                           <div>
                             <div className="v" title={c.name}>{c.name}</div>
                             <div className="z">{c.context}</div>

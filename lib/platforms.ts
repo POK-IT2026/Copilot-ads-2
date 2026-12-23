@@ -1,11 +1,11 @@
-/** Plataformas de la suite: nombre, letra y color. Sin dependencias de servidor. */
+/** Plataformas de la suite: nombre y color. Sin dependencias de servidor. */
 export type PlatformKey = "meta" | "google" | "chatgpt";
 
 export const PLATFORM_KEYS: PlatformKey[] = ["meta", "google", "chatgpt"];
-export const PLATFORM_INFO: Record<PlatformKey, { name: string; short: string; letter: string; color: string; home: string }> = {
-  meta: { name: "Meta Ads", short: "Meta", letter: "M", color: "#354EEC", home: "/meta-ads" },
-  google: { name: "Google Ads", short: "Google", letter: "G", color: "#FFCE1F", home: "/google-ads" },
-  chatgpt: { name: "ChatGPT Ads", short: "ChatGPT", letter: "C", color: "#1D2338", home: "/chatgpt-ads" },
+export const PLATFORM_INFO: Record<PlatformKey, { name: string; short: string; color: string; home: string }> = {
+  meta: { name: "Meta Ads", short: "Meta", color: "#354EEC", home: "/meta-ads" },
+  google: { name: "Google Ads", short: "Google", color: "#FFCE1F", home: "/google-ads" },
+  chatgpt: { name: "ChatGPT Ads", short: "ChatGPT", color: "#1D2338", home: "/chatgpt-ads" },
 };
 
 const STATUS: Record<string, string> = {

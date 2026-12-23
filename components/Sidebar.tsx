@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMobileNav } from "./MobileNav";
 import Icon from "./suite/Icon";
+import PlatformChip from "./suite/PlatformChip";
+import type { PlatformKey } from "@/lib/platforms";
 import { BASE_PATH } from "@/lib/api-fetch";
 
 interface NavItem {
@@ -12,7 +14,7 @@ interface NavItem {
   label: string;
 }
 
-const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
+const SECTIONS: Array<{ title: string; platform?: PlatformKey; items: NavItem[] }> = [
   {
     title: "General",
     items: [
@@ -25,6 +27,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
   },
   {
     title: "Meta Ads",
+    platform: "meta",
     items: [
       { href: "/meta-ads", label: "Resumen" },
       { href: "/meta-ads/campaigns", label: "Campañas" },
@@ -36,6 +39,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
   },
   {
     title: "Google Ads",
+    platform: "google",
     items: [
       { href: "/google-ads", label: "Resumen" },
       { href: "/google-ads/campaigns", label: "Campañas" },
@@ -44,7 +48,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/google-ads/top-performers", label: "Mejores resultados" },
     ],
   },
-  { title: "ChatGPT Ads", items: [{ href: "/chatgpt-ads", label: "Resumen" }] },
+  { title: "ChatGPT Ads", platform: "chatgpt", items: [{ href: "/chatgpt-ads", label: "Resumen" }] },
 ];
 
 /** Lo que se conserva al cambiar de página: el periodo y con qué se compara. */
@@ -84,7 +88,8 @@ export default function Sidebar({ alerts }: { alerts: number }) {
                   aria-expanded={shown}
                   onClick={() => setManual((m) => ({ ...m, [s.title]: !shown }))}
                 >
-                  {s.title}
+                  {s.platform && <PlatformChip platform={s.platform} size="s" />}
+                  <span>{s.title}</span>
                   <Icon name="down" size={12} />
                 </button>
                 {shown &&

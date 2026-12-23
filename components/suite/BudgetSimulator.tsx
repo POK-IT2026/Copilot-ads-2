@@ -208,6 +208,7 @@ function ApplyDrawer({ campaign, factor, onClose }: { campaign: SimCampaign; fac
     <Drawer
       title={change.phase === "done" ? "Listo" : "Cambiar presupuesto"}
       subtitle={campaign.name}
+      platform={campaign.platform}
       busy={change.phase === "applying"}
       onClose={onClose}
       footer={

@@ -86,6 +86,7 @@ export default function ActionDrawer({
     <Drawer
       title={phase === "done" ? "Listo" : ACTION_TEXT[action.action]}
       subtitle={action.entity}
+      platform={alert.platform}
       busy={phase === "applying"}
       onClose={onClose}
       footer={

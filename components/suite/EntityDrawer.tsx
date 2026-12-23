@@ -44,6 +44,7 @@ export default function EntityDrawer({
     <Drawer
       title={row.name}
       subtitle={`${PLATFORM_INFO[row.platform].name} · ${row.context}`}
+      platform={row.platform}
       onClose={onClose}
       footer={
         <>

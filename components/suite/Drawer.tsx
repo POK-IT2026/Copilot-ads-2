@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import type { PlatformKey } from "@/lib/platforms";
+import PlatformChip from "./PlatformChip";
 
 /** Cajón lateral: detalle, edición y confirmaciones. Se cierra con ×, Esc o clic fuera, salvo mientras aplica. */
 export default function Drawer({
   title,
   subtitle,
+  platform,
   wide,
   busy,
   onClose,
@@ -15,6 +18,7 @@ export default function Drawer({
 }: {
   title: string;
   subtitle?: ReactNode;
+  platform?: PlatformKey;
   wide?: boolean;
   busy?: boolean;
   onClose: () => void;
@@ -69,6 +73,7 @@ export default function Drawer({
         style={{ outline: 0 }}
       >
         <div className="ms-drawer-h">
+          {platform && <PlatformChip platform={platform} />}
           <div style={{ minWidth: 0 }}>
             <h3>{title}</h3>
             {subtitle && <p>{subtitle}</p>}

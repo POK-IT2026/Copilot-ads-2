@@ -65,7 +65,7 @@ export function Options<T extends string>({
   value,
   onPick,
 }: {
-  options: Array<{ key: T; label: string }>;
+  options: Array<{ key: T; label: ReactNode }>;
   value: T;
   onPick: (key: T) => void;
 }) {

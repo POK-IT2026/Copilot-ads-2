@@ -134,6 +134,16 @@ Mockup aprobado: `Mockup_Media_Suite_Rediseno.html`, opción B. Producción sigu
   atienden todos a la vez. Lo que se marca hecho o descartado no vuelve en 7 días (antes la
   sincronización lo regeneraba cada hora). Las campañas que traen conversiones sin valor van en una sola
   alerta de medición, no como "retorno bajo". Lo pausado se cuenta aparte.
+- **Detalle de la alerta con evidencia** (`lib/alertEvidence.ts`, `components/suite/AlertEvidence.tsx`;
+  `Mockup_Media_Suite_Alertas_Logos.html`, opción A): 8 semanas, contra las demás campañas, palabras clave
+  o anuncios (primero lo que gastó dos contactos sin traer ninguno) y qué pasa si se baja o se pausa, o lo
+  que ya se cambió. Todo sale de la base, sin llamadas nuevas. Las estimaciones suponen el mismo costo por
+  contacto; no se da cifra si el dinero que se mueve pasa de la mitad de lo que gasta la otra campaña.
+- **Sin valor** (`withoutValue`): Google manda $0 o $1 por contacto (el valor con el que se crea una
+  conversión). Es medición, no retorno. De Meta la suite no lee ventas para las alertas, así que ahí no sale
+  "retorno bajo". `AlertMeasure` saca el valor a partir de la venta promedio (se recuerda en el navegador).
+- **Logos** en `public/logos` (SVG Logos, CC0). Facebook, Instagram y WhatsApp van sumados como Meta: la
+  sincronización no pide el desglose por red.
 - **Un solo periodo** (`lib/period.ts`) en hora de Monterrey y comparado siempre contra el mismo
   número de días. Los dos overrides de compose ponen `TZ: America/Monterrey`.
 - **Contacto** = leads + mensajes de Meta + conversiones de Google. ChatGPT Ads no reporta

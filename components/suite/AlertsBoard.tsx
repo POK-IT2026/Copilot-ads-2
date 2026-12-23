@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import type { AlertEvidence as Evidence } from "@/lib/alertEvidence";
 import type { AlertGroup, AlertStatus } from "@/lib/alerts";
 import { WATCHED } from "@/lib/alertRules";
-import { fmtCount, fmtMoney, fmtPct, fmtPesos } from "@/lib/format";
 import { fmtRange, fmtTime } from "@/lib/period";
 import { PLATFORM_INFO, type PlatformKey } from "@/lib/platforms";
 import ActionDrawer, { ACTION_TEXT } from "./ActionDrawer";
+import AlertEvidence, { AlertFacts, hint } from "./AlertEvidence";
+import AlertMeasure from "./AlertMeasure";
 import Drawer from "./Drawer";
 import Pager from "./Pager";
-import PlatformChip from "./PlatformChip";
+import PlatformChip, { PlatformName } from "./PlatformChip";
 import Popover, { Options } from "./Popover";
 import { errorText, request } from "./request";
 import { useNavigate } from "./useNavigate";
@@ -20,17 +23,18 @@ const TABS: Array<{ key: AlertStatus; label: string }> = [
   { key: "done", label: "Hechas" },
   { key: "discarded", label: "Descartadas" },
 ];
-const LEVEL: Record<string, string> = { adset: "Conjunto", ad_group: "Grupo", ad: "Anuncio", keyword: "Palabra clave" };
-const ROW = 83;
+const ROW = 86;
 
 type Dialog = { type: "done" } | { type: "action"; action: AlertGroup["actions"][number] } | null;
 
 export default function AlertsBoard({
   groups,
+  evidence,
   initial,
   platform,
 }: {
   groups: Record<AlertStatus, AlertGroup[]>;
+  evidence: Record<string, Evidence>;
   initial?: string;
   platform: PlatformKey | "all";
 }) {
@@ -46,7 +50,7 @@ export default function AlertsBoard({
   const list = groups[tab].filter((g) => tab !== "pending" || paused || g.active);
   // La liga «Ver» del Resumen abre la página donde está esa alerta.
   const focus = Math.max(0, list.findIndex((g) => g.key === initial));
-  const { box, size, page, pages, setPage, from, to } = usePages(list.length, ROW, 190, { min: 3, focus });
+  const { box, size, page, pages, setPage, from, to } = usePages(list.length, ROW, 46, { min: 3, focus, below: ".ms-rules" });
   const alert = list.find((g) => g.key === selected) ?? list[from] ?? null;
   const count = (key: AlertStatus) => (key === "pending" ? groups.pending.length - (paused ? 0 : off) : groups[key].length);
 
@@ -92,7 +96,7 @@ export default function AlertsBoard({
           label={
             <>
               <span className="ms-hide-2">Plataforma</span>
-              <b>{platform === "all" ? "Todas" : PLATFORM_INFO[platform].name}</b>
+              <b>{platform === "all" ? "Todas" : <PlatformName platform={platform} />}</b>
             </>
           }
         >
@@ -101,8 +105,8 @@ export default function AlertsBoard({
               value={platform}
               options={[
                 { key: "all", label: "Todas" },
-                { key: "meta", label: "Meta Ads" },
-                { key: "google", label: "Google Ads" },
+                { key: "meta", label: <PlatformName platform="meta" /> },
+                { key: "google", label: <PlatformName platform="google" /> },
               ]}
               onPick={(k) => {
                 go({ plataforma: k === "all" ? undefined : k, ver: undefined });
@@ -153,8 +157,8 @@ export default function AlertsBoard({
                   }}
                 >
                   <span className="ms-alert-1">
+                    <PlatformChip platform={g.platform} size="s" />
                     <span className={`ms-tag ${g.kind}`}>{g.tag}</span>
-                    <PlatformChip platform={g.platform} small />
                     <small className="ms-num">
                       {g.resolvedAt ? fmtTime(g.resolvedAt) : !g.active ? "Pausada" : g.ids.length > 1 ? `${g.ids.length} avisos` : ""}
                     </small>
@@ -183,6 +187,7 @@ export default function AlertsBoard({
             <Detail
               key={alert.key}
               alert={alert}
+              evidence={evidence[alert.key]}
               tab={tab}
               busy={busy}
               error={dialog ? null : error}
@@ -220,8 +225,23 @@ function Watched() {
   );
 }
 
+/** "También pasa en…" y los otros avisos de sus conjuntos y anuncios, sin repetir la lista. */
+function others(alert: AlertGroup): string {
+  const inside = alert.children.filter((c) => c.name !== alert.target?.name);
+  const same = inside.filter((c) => c.title === alert.title).length;
+  const rest = new Map<string, number>();
+  for (const c of inside) if (c.title !== alert.title) rest.set(c.title, (rest.get(c.title) ?? 0) + 1);
+  const where = alert.platform === "meta" ? ["conjuntos y anuncios", "conjuntos o anuncios"] : ["grupos", "grupos"];
+  const list = [...rest].map(([title, n]) => `${title.toLowerCase()} (${n})`).join(", ");
+  return [
+    same > 1 ? ` También pasa en ${same} de sus ${where[0]}, así que no es uno suelto.` : "",
+    list ? ` En sus ${where[1]} hay además: ${list}.` : "",
+  ].join("");
+}
+
 function Detail({
   alert,
+  evidence,
   tab,
   busy,
   error,
@@ -230,6 +250,7 @@ function Detail({
   onMark,
 }: {
   alert: AlertGroup;
+  evidence?: Evidence;
   tab: AlertStatus;
   busy: boolean;
   error: string | null;
@@ -237,73 +258,32 @@ function Detail({
   onDone: () => void;
   onMark: (status: AlertStatus) => void;
 }) {
-  const f = alert.figures;
-  // Si todos tienen el mismo problema de la campaña, no se repite en cada renglón.
-  const mixed = alert.children.some((c) => c.title !== alert.title);
+  const figures = evidence?.own ?? alert.figures;
+  const detail = `${alert.detail}${alert.active ? "" : " Ya está pausada."}${alert.target ? others(alert) : ""}`;
+  const todo = `${alert.todo}${evidence ? hint(alert, evidence) : ""}`;
   return (
     <section className="ms-card ms-col">
       <div className="ms-detail">
-        <div>
+        <div className="ms-detail-h">
+          <PlatformChip platform={alert.platform} size="l" />
+          <div>
+            <h2>{alert.name}</h2>
+            <p title={detail}>{detail}</p>
+          </div>
           <span className={`ms-tag ${alert.kind}`}>{alert.tag}</span>
-          <h2>{alert.name}</h2>
-          <p style={{ color: "var(--ms-ink2)", marginTop: 4, maxWidth: "74ch" }}>
-            {alert.detail}
-            {alert.active ? "" : " Ya está pausada."}
-            {alert.children.length > 1 && ` También pasa en ${alert.children.length} de sus conjuntos y anuncios, así que no es uno suelto.`}
-          </p>
         </div>
-        {f && (
-          <div className="ms-facts c4 ms-num">
-            <div>
-              <span>Costo c/u</span>
-              <b>{f.cpl === null ? "Sin contactos" : fmtMoney(f.cpl)}</b>
-            </div>
-            <div>
-              <span>Contactos</span>
-              <b>{fmtCount(f.contacts)}</b>
-            </div>
-            <div>
-              <span>Gasto</span>
-              <b>{fmtPesos(f.spend)}</b>
-            </div>
-            <div>
-              <span>CTR</span>
-              <b>{fmtPct(f.ctr, 2)}</b>
-            </div>
-          </div>
-        )}
-        {tab === "pending" ? (
-          <div className="ms-todo">
-            <b>Qué hacer</b>
-            <p>{alert.todo}</p>
-          </div>
-        ) : (
-          <div className="ms-todo">
-            <b>{tab === "done" ? "Qué se hizo" : "Descartada"}</b>
+        {alert.target && figures && <AlertFacts own={figures} total={evidence?.total ?? null} platform={PLATFORM_INFO[alert.platform].short} />}
+        <div className="ms-todo">
+          <b>{tab === "pending" ? "Qué hacer" : tab === "done" ? "Qué se hizo" : "Descartada"}</b>
+          {tab === "pending" ? (
+            <p title={todo}>{todo}</p>
+          ) : (
             <p>
               {alert.note ?? "Sin nota."} <span className="ms-mut ms-num">{fmtTime(alert.resolvedAt)}</span>
             </p>
-          </div>
-        )}
-        {alert.children.length > 0 && (
-          <div>
-            <b style={{ fontWeight: 600 }}>Dónde pasa</b>
-            <div className="ms-box ms-num" style={{ marginTop: 6 }}>
-              {alert.children.map((c) => (
-                <div key={c.id} style={{ gridTemplateColumns: mixed ? "minmax(0,1fr) minmax(0,.62fr) 84px 104px" : "minmax(0,1fr) 84px 104px" }}>
-                  <span title={c.name}>
-                    <span className="ms-mut">{LEVEL[c.level] ?? ""}</span> {c.name}
-                  </span>
-                  {mixed && <span className="ms-mut" title={c.title}>{c.title}</span>}
-                  <span style={{ textAlign: "right" }}>{c.figures ? fmtPesos(c.figures.spend) : ""}</span>
-                  <b style={{ fontWeight: 600, textAlign: "right" }}>
-                    {!c.figures ? "" : c.figures.cpl === null ? "Sin contactos" : fmtMoney(c.figures.cpl)}
-                  </b>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
+        {!alert.target ? <AlertMeasure campaigns={alert.children} /> : evidence && <AlertEvidence alert={alert} evidence={evidence} tab={tab} />}
         {error && <p className="ms-card ms-note bad">{error}</p>}
       </div>
       <div className="ms-actions">
@@ -317,15 +297,24 @@ function Detail({
             <button type="button" className="ms-btn" disabled={busy} onClick={onDone}>
               Marcar como hecha
             </button>
-            <button type="button" className="ms-btn" style={{ marginLeft: "auto" }} disabled={busy} onClick={() => onMark("discarded")}>
-              Descartar
-            </button>
           </>
         ) : (
           <button type="button" className="ms-btn" disabled={busy} onClick={() => onMark("pending")}>
             Regresar a Pendientes
           </button>
         )}
+        <span className="ms-actions-x">
+          {alert.target && (
+            <Link className="ms-btn" href={`/editor?platform=${alert.platform}&q=${encodeURIComponent(alert.name)}`}>
+              Abrir en el editor
+            </Link>
+          )}
+          {tab === "pending" && (
+            <button type="button" className="ms-btn" disabled={busy} onClick={() => onMark("discarded")}>
+              Descartar
+            </button>
+          )}
+        </span>
       </div>
     </section>
   );
@@ -349,6 +338,7 @@ function DoneDrawer({
     <Drawer
       title="Marcar como hecha"
       subtitle={alert.name}
+      platform={alert.platform}
       busy={busy}
       onClose={onClose}
       footer={

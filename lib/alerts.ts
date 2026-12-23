@@ -4,7 +4,7 @@
  * conjuntos y anuncios: antes salían 7 avisos sueltos del mismo problema.
  */
 import { getDb } from "./db";
-import { FALLBACK, QUIET_DAYS, RULES, type AlertKind } from "./alertRules";
+import { FALLBACK, QUIET_DAYS, RULES, type AlertKind, type Rule } from "./alertRules";
 import { fmtInt, fmtMoney, fmtPct, fmtPesos } from "./format";
 import { accountFor } from "./overview";
 import { isActiveStatus } from "./platforms";
@@ -26,6 +26,7 @@ interface Snapshot {
   ctr?: number;
   results?: number;
   conversions?: number;
+  conversions_value?: number;
   cpl?: number;
   cpa?: number;
   roas?: number;
@@ -47,6 +48,14 @@ export interface AlertItem {
   name: string;
   title: string;
   figures: AlertFigures | null;
+  tag: string;
+}
+
+/** Lo que cambian las acciones: la campaña, o el conjunto o anuncio que tiene el problema. */
+export interface AlertTarget {
+  level: string;
+  name: string;
+  figures: AlertFigures | null;
 }
 
 export interface AlertGroup {
@@ -62,6 +71,8 @@ export interface AlertGroup {
   detail: string;
   todo: string;
   figures: AlertFigures | null;
+  /** null = no se arregla en una campaña sino en la medición de la plataforma. */
+  target: AlertTarget | null;
   /** Avisos que se juntaron: todos se atienden con una sola decisión. */
   ids: number[];
   /** Conjuntos y anuncios con el mismo problema. */
@@ -104,6 +115,10 @@ function figuresOf(s: Snapshot): AlertFigures | null {
   return { spend, contacts, cpl: contacts > 0 ? spend / contacts : null, ctr: s.ctr ?? 0 };
 }
 
+/** Sin valor por contacto, el "buen retorno" solo dice que los contactos salen baratos. */
+const ruleOf = (row: RecommendationRow, s: Snapshot): Rule =>
+  RULES[row.rule === "top_performer" && withoutValue(s) ? "top_cpl" : row.rule] ?? FALLBACK;
+
 function explain(row: RecommendationRow, s: Snapshot, platform: string): string {
   const f = figuresOf(s);
   const avg = s.account_avg ?? {};
@@ -115,6 +130,8 @@ function explain(row: RecommendationRow, s: Snapshot, platform: string): string 
         if (f.cpl && avg.cpl) return `Cuesta ${fmtMoney(f.cpl)} por contacto, ${times(f.cpl / avg.cpl)} veces el promedio de ${platform} (${fmtMoney(avg.cpl)}).`;
         break;
       case "top_cpl":
+      case "top_performer":
+        if (row.rule === "top_performer" && !withoutValue(s)) return `Regresa ${fmtMoney(s.roas)} en ventas por cada peso, con ${fmtPesos(f.spend)} de gasto.`;
         if (f.cpl && avg.cpl) return `Trae contactos a ${fmtMoney(f.cpl)}; el promedio de ${platform} es ${fmtMoney(avg.cpl)}.`;
         break;
       case "high_spend_no_purchases":
@@ -129,9 +146,6 @@ function explain(row: RecommendationRow, s: Snapshot, platform: string): string 
         return `Solo ${fmtPct(f.ctr, 2)} de quienes lo ven hace clic, con ${fmtInt(s.impressions)} impresiones.`;
       case "high_frequency":
         return `Cada persona lo ha visto ${times(s.frequency ?? 0)} veces y hace menos clic que el promedio (${fmtPct(f.ctr, 2)} contra ${fmtPct(avg.ctr ?? 0, 2)}).`;
-      case "top_performer":
-        if (s.roas) return `Regresa ${fmtMoney(s.roas)} en ventas por cada peso, con ${fmtPesos(f.spend)} de gasto.`;
-        break;
       case "high_cpc":
       case "top_cpc":
         if (s.clicks && avg.cpc) return `Cada clic cuesta ${fmtMoney(f.spend / s.clicks)}; el promedio de ${platform} es ${fmtMoney(avg.cpc)}.`;
@@ -146,20 +160,24 @@ function explain(row: RecommendationRow, s: Snapshot, platform: string): string 
 }
 
 /**
- * Trae conversiones pero la plataforma no registra cuánto valen: el retorno
- * sale en 0 y todas las campañas caían en "retorno bajo". No es un problema
- * de la campaña sino de la medición: va en una sola alerta por plataforma.
+ * Trae contactos, pero Google no sabe cuánto valen: los manda en 0 o en $1, el
+ * valor con el que se crea una conversión. El retorno sale en casi nada y todas
+ * las campañas caían en "retorno bajo". No es un problema de la campaña sino de
+ * la medición: va en una sola alerta.
  */
-const withoutValue = (row: RecommendationRow) => {
-  if (row.rule !== "low_roas") return false;
-  const s = parse(row.kpi_snapshot);
-  return !s.roas && (s.conversions ?? s.results ?? 0) > 0;
-};
+export function withoutValue(s: { conversions?: number; conversions_value?: number; roas?: number }): boolean {
+  const contacts = s.conversions ?? 0;
+  if (contacts <= 0) return false;
+  return (s.conversions_value ?? 0) <= contacts || (s.roas ?? 0) < 0.01;
+}
 
 function withoutValueGroup(platform: Platform, rows: RecommendationRow[]): AlertGroup {
   const label = platform === "meta" ? "Meta" : "Google";
   const campaigns = rows.filter((r) => r.level === "campaign");
-  const range = parse(rows[0].kpi_snapshot);
+  const snapshots = campaigns.map((r) => parse(r.kpi_snapshot));
+  const range = snapshots[0];
+  const contacts = snapshots.reduce((a, s) => a + (s.conversions ?? 0), 0);
+  const each = snapshots.reduce((a, s) => a + (s.conversions_value ?? 0), 0) / contacts;
   return {
     key: `${platform}:sin-valor${rows[0].resolved_at ? `:${rows[0].resolved_at}` : ""}`,
     platform,
@@ -168,10 +186,13 @@ function withoutValueGroup(platform: Platform, rows: RecommendationRow[]): Alert
     active: true,
     tag: "Medición",
     kind: "warn",
-    title: "El retorno sale en 0",
-    detail: `${campaigns.length === 1 ? "Una campaña trae" : `${campaigns.length} campañas traen`} conversiones, pero ${label} no registra cuánto vale cada una: no se puede saber qué regresa cada peso.`,
-    todo: `Ponle valor a la conversión en ${label} Ads (por ejemplo, lo que deja en promedio un contacto). Mientras tanto, compáralas por su costo por contacto.`,
+    title: "El retorno no dice cuánto se vendió",
+    detail: `${campaigns.length === 1 ? "Una campaña trae" : `${campaigns.length} campañas traen`} contactos, pero ${label} ${
+      each >= 0.005 ? `cuenta cada uno como ${fmtMoney(each)} de venta` : "no registra cuánto vale cada uno"
+    }: no se puede saber qué regresa cada peso.`,
+    todo: `Ponle valor a la conversión en ${label} Ads; con la cuenta de abajo sacas uno a partir de tus ventas. Mientras tanto, compáralas por su costo por contacto.`,
     figures: null,
+    target: null,
     ids: rows.map((r) => r.id),
     children: campaigns.map((r) => ({
       id: r.id,
@@ -180,6 +201,7 @@ function withoutValueGroup(platform: Platform, rows: RecommendationRow[]): Alert
       name: r.entity_name,
       title: "Sin valor de conversión",
       figures: figuresOf(parse(r.kpi_snapshot)),
+      tag: "Medición",
     })),
     actions: [],
     range: range.dateFrom && range.dateTo ? { dateFrom: range.dateFrom, dateTo: range.dateTo } : null,
@@ -190,14 +212,14 @@ function withoutValueGroup(platform: Platform, rows: RecommendationRow[]): Alert
 
 const TABLE: Record<Platform, string> = { meta: "meta_ads_recommendations", google: "google_ads_recommendations" };
 
-interface Entity {
+export interface Entity {
   campaignId: string;
   campaignName: string;
   active: boolean;
 }
 
 /** De qué campaña cuelga cada conjunto, grupo y anuncio, y si sigue encendido en su último día con datos. */
-function entities(platform: Platform, accountId: string): Map<string, Entity> {
+export function entities(platform: Platform, accountId: string): Map<string, Entity> {
   const levels: Array<[string, string, string]> =
     platform === "meta"
       ? [
@@ -262,7 +284,10 @@ export function getAlertGroups(status: AlertStatus, only?: Platform): AlertGroup
       };
       const active = own.active && (known.get(`campaign:${own.campaignId}`)?.active ?? true);
       const entity = { ...own, active };
-      if (withoutValue(row)) {
+      const measuring = row.rule === "low_roas";
+      // De Meta la suite no toma el valor de venta: ese aviso salía siempre. Sus campañas se juzgan por costo por contacto.
+      if (measuring && platform === "meta" && status === "pending") continue;
+      if (measuring && withoutValue(parse(row.kpi_snapshot))) {
         const when = row.resolved_at ?? "";
         if (active || status !== "pending") blind.set(when, [...(blind.get(when) ?? []), row]);
         continue;
@@ -288,8 +313,8 @@ export function getAlertGroups(status: AlertStatus, only?: Platform): AlertGroup
 function toGroup(key: string, platform: Platform, parent: Entity, rows: RecommendationRow[]): AlertGroup {
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b));
   const main = sorted[0];
-  const rule = RULES[main.rule] ?? FALLBACK;
   const snapshots = new Map(sorted.map((r) => [r.id, parse(r.kpi_snapshot)]));
+  const rule = ruleOf(main, snapshots.get(main.id)!);
   const label = platform === "meta" ? "Meta" : "Google";
   const own = sorted.find((r) => r.level === "campaign" && figuresOf(snapshots.get(r.id)!));
   const mainSnapshot = snapshots.get(main.id)!;
@@ -297,7 +322,7 @@ function toGroup(key: string, platform: Platform, parent: Entity, rows: Recommen
   const actions: AlertGroup["actions"] = [];
   for (const r of parent.active ? sorted : []) {
     // En una campaña cara no se ofrece subir presupuesto, aunque otra regla lo sugiera.
-    if ((RULES[r.rule] ?? FALLBACK).kind !== rule.kind || r.level !== main.level || r.entity_id !== main.entity_id) continue;
+    if (ruleOf(r, snapshots.get(r.id)!).kind !== rule.kind || r.level !== main.level || r.entity_id !== main.entity_id) continue;
     for (const action of availableActionsFor(platform, r.level, r.rule)) {
       if (!actions.some((a) => a.action === action)) actions.push({ id: r.id, action, entity: r.entity_name });
     }
@@ -307,13 +332,15 @@ function toGroup(key: string, platform: Platform, parent: Entity, rows: Recommen
   const children: AlertItem[] = [];
   for (const r of sorted) {
     if (r.level === "campaign" || children.some((c) => c.entityId === r.entity_id)) continue;
+    const own = ruleOf(r, snapshots.get(r.id)!);
     children.push({
       id: r.id,
       level: r.level,
       entityId: r.entity_id,
       name: r.entity_name,
-      title: (RULES[r.rule] ?? FALLBACK).title,
+      title: own.title,
       figures: figuresOf(snapshots.get(r.id)!),
+      tag: own.tag,
     });
   }
   const dated = [...snapshots.values()].find((s) => s.dateFrom && s.dateTo);
@@ -333,6 +360,7 @@ function toGroup(key: string, platform: Platform, parent: Entity, rows: Recommen
         : `${main.entity_name}: ${explain(main, mainSnapshot, label)}`,
     todo: rule.todo,
     figures: own ? figuresOf(snapshots.get(own.id)!) : null,
+    target: { level: main.level, name: main.entity_name, figures: figuresOf(mainSnapshot) },
     ids: rows.map((r) => r.id),
     children,
     actions,

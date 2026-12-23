@@ -111,5 +111,8 @@ curva y pronóstico del Budget Navigator). El merge conserva los dos.
 - Ajustes nuestros: `apiFetch` en lo nuevo (basePath `/media`), Sidebar con
   Portfolios + Editor + ChatGPT Ads, y `/api/editor/apply` solo acepta
   `application/json` (un formulario de otro sitio no puede aplicar cambios).
+- 23-dic-2026: la sync de ChatGPT Ads pide los campos con su nombre canónico (`campaign.spend`, `metadata.readable_time`) y sin
+  `conversions`, que la API no le acepta a la cuenta (respondía 400): las conversiones de ChatGPT Ads salen en 0. Falta que Raúl
+  lo lleve a su repo.
 - Tablas nuevas en SQLite (`chatgpt_ads_*`, `campaign_change_log`) y columna
   `budget_navigator_state.chatgpt_ads_spend`: las crea la app al arrancar.

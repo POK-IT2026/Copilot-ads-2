@@ -8,15 +8,18 @@ import { chatgptGetInsightsAll, getChatgptAdAccount } from "./api";
  */
 export const CHATGPT_REFRESH_DAYS = 3;
 
+/**
+ * Nombres canónicos: la API rechaza con 400 cualquier otro. La respuesta los trae planos
+ * (campaign.spend -> spend, metadata.readable_time -> readable_time) y start_time siempre viene.
+ * Sin conversiones: "conversions" no está entre los campos que acepta la cuenta (23-dic-2026).
+ */
 const INSIGHT_FIELDS = [
-  "campaign_id",
-  "campaign_name",
-  "readable_time",
-  "start_time",
-  "impressions",
-  "clicks",
-  "spend",
-  "conversions",
+  "campaign.id",
+  "campaign.name",
+  "metadata.readable_time",
+  "campaign.impressions",
+  "campaign.clicks",
+  "campaign.spend",
 ];
 
 /** Hoy (YYYY-MM-DD) en la zona horaria de la cuenta. La API rechaza fechas futuras. */
@@ -93,10 +96,6 @@ export async function syncChatgptAds(
       reporting_timezone: "account",
       time_ranges: [JSON.stringify({ type: "date_range", since: dateFrom, until: dateTo })],
       fields: INSIGHT_FIELDS,
-      // Las docs se contradicen sobre los defaults de atribución: se mandan explícitos.
-      attribution_window_days: 30,
-      view_through_attribution_window_days: 1,
-      attribution_time_basis: "ad_event_time",
     });
 
     const parsed = rows

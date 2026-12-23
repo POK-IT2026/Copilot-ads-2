@@ -16,50 +16,6 @@ export function getChatgptAccountId(): string | undefined {
   return row?.account_id;
 }
 
-export interface ChatgptKpis {
-  spend: number;
-  impressions: number;
-  clicks: number;
-  conversions: number;
-  ctr: number;
-  cpc: number;
-  cpm: number;
-  cpa: number;
-  currency: string;
-}
-
-export const EMPTY_CHATGPT_KPIS: ChatgptKpis = {
-  spend: 0,
-  impressions: 0,
-  clicks: 0,
-  conversions: 0,
-  ctr: 0,
-  cpc: 0,
-  cpm: 0,
-  cpa: 0,
-  currency: "MXN",
-};
-
-export function getChatgptKpis(accountId: string, dateFrom: string, dateTo: string): ChatgptKpis {
-  const row = getDb()
-    .prepare(
-      `SELECT COALESCE(SUM(spend),0) spend, COALESCE(SUM(impressions),0) impressions,
-              COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(conversions),0) conversions,
-              MAX(currency) currency
-       FROM chatgpt_ads_campaign_daily
-       WHERE account_id = ? AND date BETWEEN ? AND ?`
-    )
-    .get(accountId, dateFrom, dateTo) as Omit<ChatgptKpis, "ctr" | "cpc" | "cpm" | "cpa">;
-  return {
-    ...row,
-    currency: row.currency ?? "MXN",
-    ctr: row.impressions > 0 ? (row.clicks / row.impressions) * 100 : 0,
-    cpc: row.clicks > 0 ? row.spend / row.clicks : 0,
-    cpm: row.impressions > 0 ? (row.spend / row.impressions) * 1000 : 0,
-    cpa: row.conversions > 0 ? row.spend / row.conversions : 0,
-  };
-}
-
 export interface ChatgptDailyPoint {
   date: string;
   spend: number;

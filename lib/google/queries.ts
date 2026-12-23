@@ -1,5 +1,4 @@
 import { getDb } from "../db";
-import type { RecommendationRow } from "../meta/queries";
 
 export interface GoogleKpis {
   cost: number;
@@ -119,11 +118,14 @@ export function listGoogleCampaigns(
   return derive(
     db
       .prepare(
-        `SELECT campaign_id id, MAX(campaign_name) name, MAX(status) status,
+        `SELECT campaign_id id, MAX(campaign_name) name,
+                (SELECT u.status FROM google_ads_campaign_daily u
+                  WHERE u.account_id = d.account_id AND u.campaign_id = d.campaign_id
+                  ORDER BY u.date DESC LIMIT 1) status,
                 MAX(channel_type) extra, '' campaign_name,
                 SUM(cost) cost, SUM(impressions) impressions, SUM(clicks) clicks,
                 SUM(conversions) conversions, SUM(conversions_value) conversions_value
-         FROM google_ads_campaign_daily
+         FROM google_ads_campaign_daily d
          WHERE account_id = ? AND date BETWEEN ? AND ?
          GROUP BY campaign_id ORDER BY SUM(cost) DESC`
       )
@@ -140,11 +142,14 @@ export function listGoogleAdGroups(
   return derive(
     db
       .prepare(
-        `SELECT ad_group_id id, MAX(ad_group_name) name, MAX(status) status,
+        `SELECT ad_group_id id, MAX(ad_group_name) name,
+                (SELECT u.status FROM google_ads_adgroup_daily u
+                  WHERE u.account_id = d.account_id AND u.ad_group_id = d.ad_group_id
+                  ORDER BY u.date DESC LIMIT 1) status,
                 '' extra, MAX(campaign_name) campaign_name,
                 SUM(cost) cost, SUM(impressions) impressions, SUM(clicks) clicks,
                 SUM(conversions) conversions, SUM(conversions_value) conversions_value
-         FROM google_ads_adgroup_daily
+         FROM google_ads_adgroup_daily d
          WHERE account_id = ? AND date BETWEEN ? AND ?
          GROUP BY ad_group_id ORDER BY SUM(cost) DESC`
       )
@@ -229,15 +234,4 @@ export function getGoogleTopPerformers(
       .sort((a, b) => a.cpa - b.cpa)
       .slice(0, limit),
   };
-}
-
-export function getGoogleRecommendations(accountId: string): RecommendationRow[] {
-  const db = getDb();
-  return db
-    .prepare(
-      `SELECT * FROM google_ads_recommendations
-       WHERE account_id = ?
-       ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC`
-    )
-    .all(accountId) as RecommendationRow[];
 }

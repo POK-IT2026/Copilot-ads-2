@@ -1,182 +1,126 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
+import Link, { useLinkStatus } from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMobileNav } from "./MobileNav";
+import Icon from "./suite/Icon";
 import { BASE_PATH } from "@/lib/api-fetch";
 
 interface NavItem {
   href: string;
   label: string;
-  exact?: boolean;
 }
 
-const META_ITEMS: NavItem[] = [
-  { href: "/meta-ads", label: "Dashboard", exact: true },
-  { href: "/meta-ads/campaigns", label: "Campañas" },
-  { href: "/meta-ads/adsets", label: "Ad Sets" },
-  { href: "/meta-ads/ads", label: "Anuncios" },
-  { href: "/meta-ads/creatives", label: "Creativos" },
-  { href: "/meta-ads/top-performers", label: "Top Performers" },
-  { href: "/meta-ads/alerts", label: "Alertas" },
-  { href: "/meta-ads/recommendations", label: "Recomendaciones" },
+const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: "General",
+    items: [
+      { href: "/", label: "Resumen" },
+      { href: "/budget-navigator", label: "Presupuesto" },
+      { href: "/budget-navigator/portfolios", label: "Portafolios" },
+      { href: "/alertas", label: "Alertas" },
+      { href: "/editor", label: "Editor de campañas" },
+    ],
+  },
+  {
+    title: "Meta Ads",
+    items: [
+      { href: "/meta-ads", label: "Resumen" },
+      { href: "/meta-ads/campaigns", label: "Campañas" },
+      { href: "/meta-ads/adsets", label: "Conjuntos de anuncios" },
+      { href: "/meta-ads/ads", label: "Anuncios" },
+      { href: "/meta-ads/creatives", label: "Creativos" },
+      { href: "/meta-ads/top-performers", label: "Mejores resultados" },
+    ],
+  },
+  {
+    title: "Google Ads",
+    items: [
+      { href: "/google-ads", label: "Resumen" },
+      { href: "/google-ads/campaigns", label: "Campañas" },
+      { href: "/google-ads/ad-groups", label: "Grupos de anuncios" },
+      { href: "/google-ads/keywords", label: "Palabras clave" },
+      { href: "/google-ads/top-performers", label: "Mejores resultados" },
+    ],
+  },
+  { title: "ChatGPT Ads", items: [{ href: "/chatgpt-ads", label: "Resumen" }] },
 ];
 
-const OVERVIEW_ITEMS: NavItem[] = [
-  { href: "/", label: "Dashboard central", exact: true },
-  { href: "/budget-navigator", label: "Budget Navigator", exact: true },
-  { href: "/budget-navigator/portfolios", label: "Portfolios" },
-  { href: "/editor", label: "Editor de campañas" },
-];
-const GOOGLE_ITEMS: NavItem[] = [
-  { href: "/google-ads", label: "Dashboard", exact: true },
-  { href: "/google-ads/campaigns", label: "Campanas" },
-  { href: "/google-ads/ad-groups", label: "Grupos de anuncios" },
-  { href: "/google-ads/keywords", label: "Palabras clave" },
-  { href: "/google-ads/top-performers", label: "Top performance" },
-  { href: "/google-ads/recommendations", label: "Recomendaciones" },
-];
+/** Lo que se conserva al cambiar de página: el periodo y con qué se compara. */
+const KEPT = ["dateFrom", "dateTo", "comparePreset", "compareFrom"];
 
-const CHATGPT_ITEMS: NavItem[] = [{ href: "/chatgpt-ads", label: "Dashboard", exact: true }];
-
-function isActive(item: NavItem, pathname: string): boolean {
-  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
-}
-
-/**
- * Desplegable: por defecto abierta solo la sección que contiene la página
- * activa (para no amontonar los ~17 links de las 3 secciones a la vez).
- * `manualOpen` es null mientras el usuario no la toque -- ahí sigue el
- * criterio automático; en cuanto hace click, queda fija en ese estado.
- */
-function NavSection({
-  title,
-  items,
-  pathname,
-  qs,
-}: {
-  title: string;
-  items: NavItem[];
-  pathname: string;
-  qs: string;
-}) {
-  const containsActive = items.some((item) => isActive(item, pathname));
-  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
-  const open = manualOpen ?? containsActive;
-
-  return (
-    <div>
-      {/* Sync 29-sep-2026: sección desplegable de Raúl + estilo de marca PlayOut Kids */}
-      <button
-        type="button"
-        onClick={() => setManualOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-md px-3 pt-5 pb-2 text-[10px] font-bold uppercase tracking-[1.5px] text-white/45 transition-colors hover:text-white/75"
-      >
-        <span>{title}</span>
-        <svg
-          width="10"
-          height="10"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-          className={`shrink-0 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
-        >
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </button>
-      {open && (
-        <ul className="space-y-0.5">
-          {items.map((item) => {
-            const active = isActive(item, pathname);
-            return (
-              <li key={item.href}>
-                <Link
-                  href={qs ? `${item.href}?${qs}` : item.href}
-                  className={`block rounded-md border-l-[3px] px-3 py-2 text-sm transition-all ${
-                    active
-                      ? "border-brand bg-white/10 font-bold text-white"
-                      : "border-transparent text-white/75 hover:border-white/20 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export default function Sidebar() {
+export default function Sidebar({ alerts }: { alerts: number }) {
   const pathname = usePathname();
-  // Conservar los filtros globales al navegar entre páginas
-  const qs = useSearchParams().toString();
+  const params = useSearchParams();
   const { open, close } = useMobileNav();
+  // null = sigue el criterio automático: General y la sección de la página actual.
+  const [manual, setManual] = useState<Record<string, boolean>>({});
+
+  const kept = new URLSearchParams(KEPT.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])));
+  const to = (href: string) => (kept.size > 0 ? `${href}?${kept}` : href);
 
   return (
     <>
-      {open && (
-        <div
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-          onClick={close}
-          aria-hidden
-        />
-      )}
-      <aside
-        id="app-sidebar"
-        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-64 shrink-0 -translate-x-full flex-col bg-sidebar px-3 py-5 transition-transform duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:z-auto lg:w-60 lg:translate-x-0 ${
-          open ? "translate-x-0" : ""
-        }`}
-      >
-        {/* Brand header · logotipo oficial PlayOut Kids (blanco) + Media Suite.
-            <img> plano: los archivos de /public no reciben el basePath solos. */}
-        <Link href={qs ? `/?${qs}` : "/"} className="flex items-center gap-3 px-3 pb-4 border-b border-white/10">
-          <img
-            src={`${BASE_PATH}/playout-logo-blanco.png`}
-            alt="PlayOut Kids"
-            width={110}
-            height={42}
-            className="h-[42px] w-auto shrink-0"
-          />
-          <div className="border-l border-white/20 pl-3 text-[10px] font-bold uppercase leading-[1.35] tracking-[1.5px] text-white/70">
+      {open && <div className="ms-side-veil" onClick={close} aria-hidden />}
+      <aside id="app-sidebar" className={`ms-side ${open ? "open" : ""}`}>
+        <Link href={to("/")} className="ms-side-logo" aria-label="Media Suite, ir al Resumen">
+          {/* <img> plano: los archivos de /public no reciben el basePath solos. */}
+          <img src={`${BASE_PATH}/playout-logo-blanco.png`} alt="PlayOut Kids" width={99} height={38} />
+          <span>
             Media
             <br />
             Suite
-          </div>
+          </span>
         </Link>
-
-        {/* Link volver al Suite Selector · consistente con ERP/CRM */}
-        <a
-          href="/main-menu"
-          className="mx-3 mt-3 flex items-center gap-2 rounded-md bg-white/5 px-3 py-2 text-[11px] font-semibold text-white/70 hover:bg-white/10 hover:text-white transition-colors"
-        >
-          <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-          Volver a Suite
-        </a>
-
-        <nav className="sidebar-scroll mt-2 flex-1 overflow-y-auto">
-          <NavSection title="Central" items={OVERVIEW_ITEMS} pathname={pathname} qs={qs} />
-          <NavSection title="Meta Ads" items={META_ITEMS} pathname={pathname} qs={qs} />
-          <NavSection title="Google Ads" items={GOOGLE_ITEMS} pathname={pathname} qs={qs} />
-          <NavSection title="ChatGPT Ads" items={CHATGPT_ITEMS} pathname={pathname} qs={qs} />
+        <nav className="sidebar-scroll" aria-label="Menú">
+          {SECTIONS.map((s, i) => {
+            const shown = manual[s.title] ?? (i === 0 || s.items.some((it) => it.href === pathname));
+            return (
+              <div key={s.title}>
+                <button
+                  type="button"
+                  className="ms-side-sec"
+                  aria-expanded={shown}
+                  onClick={() => setManual((m) => ({ ...m, [s.title]: !shown }))}
+                >
+                  {s.title}
+                  <Icon name="down" size={12} />
+                </button>
+                {shown &&
+                  s.items.map((it) => (
+                    <Link
+                      key={it.href}
+                      href={to(it.href)}
+                      className={`ms-side-link ${pathname === it.href ? "on" : ""}`}
+                      aria-current={pathname === it.href ? "page" : undefined}
+                    >
+                      {it.label}
+                      {it.href === "/alertas" && alerts > 0 && <i title={`${alerts} pendientes`}>{alerts}</i>}
+                      <Pending />
+                    </Link>
+                  ))}
+              </div>
+            );
+          })}
         </nav>
-
-        {/* Footer branded */}
-        <div className="border-t border-white/10 px-3 pt-4 pb-1">
-          <p className="text-[11px] font-bold text-white/80">media.playoutkids.com</p>
-          <p className="text-[10px] text-white/50 mt-0.5">v2.0 · PlayOut Kids ERP</p>
-        </div>
+        {/* El selector de suites es del ERP, fuera de /media. */}
+        <a href="/main-menu" className="ms-side-link ms-side-back">
+          <Icon name="left" size={13} />
+          Volver a suites
+        </a>
       </aside>
     </>
   );
+}
+
+/** Barra de carga mientras llega la página que se eligió. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  useEffect(() => {
+    if (!pending) return;
+    document.documentElement.classList.add("ms-busy");
+    return () => document.documentElement.classList.remove("ms-busy");
+  }, [pending]);
+  return null;
 }

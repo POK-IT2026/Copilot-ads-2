@@ -8,12 +8,6 @@
 export type Platform = "meta" | "google";
 export type ActionKey = "pause" | "budget_up" | "budget_down";
 
-export const ACTION_LABELS: Record<ActionKey, string> = {
-  pause: "Pausar",
-  budget_up: "Aumentar presupuesto 20%",
-  budget_down: "Reducir presupuesto 20%",
-};
-
 const PAUSE_RULES = new Set([
   "high_spend_no_purchases",
   "high_spend_no_results",

@@ -5,19 +5,9 @@ import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "@/lib/
 import { getGoogleDailySeries } from "@/lib/google/queries";
 import { googleAdsConnected } from "@/lib/google/oauth";
 import { getMetaDailySeries } from "@/lib/meta/queries";
+import { presetRange } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
-
-function iso(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-function defaultRange() {
-  const today = new Date();
-  const from = new Date(today);
-  from.setDate(from.getDate() - 29);
-  return { dateFrom: iso(from), dateTo: iso(today) };
-}
 
 function cleanDate(value: string | null): string | undefined {
   if (!value) return undefined;
@@ -25,7 +15,7 @@ function cleanDate(value: string | null): string | undefined {
 }
 
 function resolveDateRange(searchParams: URLSearchParams) {
-  const fallback = defaultRange();
+  const fallback = presetRange("30");
   const rawFrom = cleanDate(searchParams.get("dateFrom")) ?? fallback.dateFrom;
   const rawTo = cleanDate(searchParams.get("dateTo")) ?? fallback.dateTo;
   return rawFrom <= rawTo

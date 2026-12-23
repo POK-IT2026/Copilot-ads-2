@@ -6,13 +6,6 @@
 
 export type CampaignCategory = "leads" | "sales" | "traffic" | "awareness";
 
-export const CATEGORY_LABELS: Record<CampaignCategory, string> = {
-  leads: "Leads",
-  sales: "Ventas",
-  traffic: "Tráfico",
-  awareness: "Awareness",
-};
-
 /** Objetivos de Meta cambiaron de nomenclatura (OUTCOME_* vs legado); se
  * clasifica por substring insensible a mayúsculas para cubrir ambas. */
 export function classifyMetaObjective(objective: string | null | undefined): CampaignCategory {

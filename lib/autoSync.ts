@@ -1,23 +1,19 @@
 import { syncChatgptAds } from "./chatgpt/sync";
+import { addDays } from "./dateRanges";
 import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "./env";
 import { googleAdsConnected } from "./google/oauth";
 import { syncGoogleAccount } from "./google/sync";
 import { syncMetaAccount } from "./meta/sync";
+import { todayMx } from "./period";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_INTERVAL_MINUTES = 60;
 const DEFAULT_WINDOW_DAYS = 30;
 const KICKOFF_DELAY_MS = 10_000; // deja que el server termine de arrancar antes del primer sync
 
-function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
-
-/** Ventana rodante de `days` días terminando hoy (mismo default que usan los dashboards). */
+/** Ventana rodante de `days` días terminando hoy en Monterrey (en UTC, después de las 18:00 ya era mañana). */
 function rollingWindow(days: number) {
-  const to = new Date();
-  const from = new Date(to.getTime() - (days - 1) * DAY_MS);
-  return { dateFrom: isoDate(from), dateTo: isoDate(to) };
+  const dateTo = todayMx();
+  return { dateFrom: addDays(dateTo, 1 - days), dateTo };
 }
 
 export interface AutoSyncAccountResult {

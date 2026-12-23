@@ -134,12 +134,14 @@ export function listMetaCampaigns(
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT campaign_id id, MAX(campaign_name) name, MAX(status) status,
+      `SELECT campaign_id id, MAX(campaign_name) name, (SELECT u.status FROM meta_ads_campaign_daily u
+                WHERE u.account_id = d.account_id AND u.campaign_id = d.campaign_id
+                ORDER BY u.date DESC LIMIT 1) status,
               MAX(objective) objective,
               SUM(spend) spend, SUM(impressions) impressions, SUM(clicks) clicks,
               SUM(leads) leads, SUM(messages) messages, SUM(results) results,
               AVG(frequency) frequency
-       FROM meta_ads_campaign_daily
+       FROM meta_ads_campaign_daily d
        WHERE account_id = ? AND date BETWEEN ? AND ?
        GROUP BY campaign_id ORDER BY SUM(spend) DESC`
     )
@@ -155,12 +157,14 @@ export function listMetaAdsets(
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT adset_id id, MAX(adset_name) name, MAX(status) status,
+      `SELECT adset_id id, MAX(adset_name) name, (SELECT u.status FROM meta_ads_adset_daily u
+                WHERE u.account_id = d.account_id AND u.adset_id = d.adset_id
+                ORDER BY u.date DESC LIMIT 1) status,
               MAX(campaign_name) campaign_name,
               SUM(spend) spend, SUM(impressions) impressions, SUM(clicks) clicks,
               SUM(leads) leads, SUM(messages) messages, SUM(results) results,
               AVG(frequency) frequency
-       FROM meta_ads_adset_daily
+       FROM meta_ads_adset_daily d
        WHERE account_id = ? AND date BETWEEN ? AND ?
        GROUP BY adset_id ORDER BY SUM(spend) DESC`
     )
@@ -176,13 +180,15 @@ export function listMetaAds(
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT ad_id id, MAX(ad_name) name, MAX(status) status,
+      `SELECT ad_id id, MAX(ad_name) name, (SELECT u.status FROM meta_ads_ad_daily u
+                WHERE u.account_id = d.account_id AND u.ad_id = d.ad_id
+                ORDER BY u.date DESC LIMIT 1) status,
               MAX(adset_name) adset_name, MAX(campaign_name) campaign_name,
               MAX(thumbnail_url) thumbnail_url,
               SUM(spend) spend, SUM(impressions) impressions, SUM(clicks) clicks,
               SUM(leads) leads, SUM(messages) messages, SUM(results) results,
               AVG(frequency) frequency
-       FROM meta_ads_ad_daily
+       FROM meta_ads_ad_daily d
        WHERE account_id = ? AND date BETWEEN ? AND ?
        GROUP BY ad_id ORDER BY SUM(spend) DESC`
     )
@@ -267,17 +273,6 @@ export interface RecommendationRow {
   note: string | null;
   created_at: string;
   resolved_at: string | null;
-}
-
-export function getMetaRecommendations(accountId: string): RecommendationRow[] {
-  const db = getDb();
-  return db
-    .prepare(
-      `SELECT * FROM meta_ads_recommendations
-       WHERE account_id = ?
-       ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC`
-    )
-    .all(accountId) as RecommendationRow[];
 }
 
 export interface SyncRunRow {

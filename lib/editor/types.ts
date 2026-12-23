@@ -11,12 +11,6 @@ export type EditorPlatform = "meta" | "google" | "chatgpt";
 export type EditorLevel = "campaign" | "group" | "ad";
 export type SimpleStatus = "active" | "paused" | "other";
 
-export const PLATFORM_LABELS: Record<EditorPlatform, string> = {
-  meta: "Meta Ads",
-  google: "Google Ads",
-  chatgpt: "ChatGPT Ads",
-};
-
 export const LEVEL_LABELS: Record<EditorPlatform, Record<EditorLevel, string>> = {
   meta: { campaign: "Campaña", group: "Conjunto de anuncios", ad: "Anuncio" },
   google: { campaign: "Campaña", group: "Grupo de anuncios", ad: "Anuncio" },

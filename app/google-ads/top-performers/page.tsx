@@ -1,91 +1,35 @@
-import EmptyState from "@/components/EmptyState";
-import SortableTable from "@/components/SortableTable";
+import { averageCost } from "@/components/suite/EntityPage";
+import PageHero from "@/components/suite/PageHero";
+import TopPage, { type Ranking } from "@/components/suite/TopPage";
+import { listEntities } from "@/lib/entities";
 import { getGoogleAccounts } from "@/lib/env";
-import { resolveFilters, type SearchParams } from "@/lib/filters";
-import { googleAdsConnected } from "@/lib/google/oauth";
+import type { SearchParams } from "@/lib/filters";
 import { getGoogleTopPerformers } from "@/lib/google/queries";
+import { accountFor } from "@/lib/overview";
+import { resolvePeriod } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
-export default async function GoogleTopPerformersPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+export default async function GoogleTopPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const { accountId, dateFrom, dateTo } = resolveFilters(sp, getGoogleAccounts());
-  const connected = googleAdsConnected();
-  const top = connected && accountId ? getGoogleTopPerformers(accountId, dateFrom, dateTo) : null;
-
-  const sections = top
-    ? [
-        {
-          title: "Mejor CPL por campana",
-          hint: "Campanas con conversiones y al menos $20 de gasto",
-          rows: top.byCpl,
-          sort: "cpa",
-          desc: false,
-        },
-        {
-          title: "Mas conversiones",
-          hint: "Campanas ordenadas por volumen de conversiones",
-          rows: top.byConversions,
-          sort: "conversions",
-          desc: true,
-        },
-        {
-          title: "Mejor CTR",
-          hint: "Campanas con al menos 100 impresiones",
-          rows: top.byCtr,
-          sort: "ctr",
-          desc: true,
-        },
-        {
-          title: "Keywords con mejor CPL",
-          hint: "Palabras clave con conversiones y gasto suficiente",
-          rows: top.keywordsByCpl,
-          sort: "cpa",
-          desc: false,
-        },
-      ]
-    : [];
-
+  const period = resolvePeriod(sp);
+  const accountId = accountFor("google", typeof sp.accountId === "string" ? sp.accountId : undefined);
+  const top = getGoogleTopPerformers(accountId, period.dateFrom, period.dateTo);
+  const campaigns = listEntities("google", "campaign", accountId, period);
+  const byId = new Map([...campaigns, ...listEntities("google", "keyword", accountId, period)].map((r) => [r.id, r]));
+  const pick = (list: Array<{ id: string; ad_group_id?: string }>) =>
+    list.flatMap((r) => byId.get(r.ad_group_id ? `${r.ad_group_id}~${r.id}` : r.id) ?? []);
+  const base = { singular: "Campaña", context: "tipo" };
+  const rankings: Ranking[] = [
+    { ...base, key: "cost", label: "Menor costo", rows: pick(top.byCpl), sort: { key: "cpl", desc: false }, empty: "Ninguna campaña con al menos $20 de gasto trajo conversiones en este periodo." },
+    { ...base, key: "volume", label: "Más contactos", rows: pick(top.byConversions), sort: { key: "contacts", desc: true }, empty: "Ninguna campaña trajo conversiones en este periodo." },
+    { ...base, key: "ctr", label: "Más interés", rows: pick(top.byCtr), sort: { key: "ctr", desc: true }, empty: "Ninguna campaña llegó a 100 impresiones en este periodo." },
+    { key: "keywords", label: "Palabras clave", singular: "Palabra clave", context: "concordancia · campaña › grupo", rows: pick(top.keywordsByCpl), sort: { key: "cpl", desc: false }, empty: "Ninguna palabra clave trajo conversiones en este periodo." },
+  ];
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Top performance Google</h1>
-        <p className="text-sm text-muted">
-          Rankings por CPL, conversiones y CTR - {dateFrom} a {dateTo}
-        </p>
-      </div>
-
-      {!connected ? (
-        <EmptyState
-          title="Google Ads no esta conectado"
-          hint="Conecta Google Ads y sincroniza el rango para calcular top performers."
-        />
-      ) : (
-        sections.map((section) => (
-          <section key={section.title}>
-            <h2 className="text-sm font-semibold text-ink">{section.title}</h2>
-            <p className="mb-2 text-xs text-muted">{section.hint}</p>
-            <SortableTable
-              columns={[
-                { key: "name", label: "Nombre" },
-                { key: "campaign_name", label: "Campana" },
-                { key: "cpa", label: "CPL", format: "money" },
-                { key: "conversions", label: "Conversiones", format: "decimal" },
-                { key: "cost", label: "Gasto", format: "money" },
-                { key: "ctr", label: "CTR", format: "percent" },
-                { key: "avg_cpc", label: "CPC", format: "money" },
-              ]}
-              rows={section.rows as unknown as Record<string, unknown>[]}
-              initialSort={section.sort}
-              initialDesc={section.desc}
-            />
-          </section>
-        ))
-      )}
-    </div>
+    <>
+      <PageHero platform="google" title="Mejores resultados" subtitle="Las campañas y palabras clave que más rinden en el periodo" />
+      <TopPage rankings={rankings} average={averageCost(campaigns)} period={period} accounts={getGoogleAccounts()} accountId={accountId} />
+    </>
   );
 }

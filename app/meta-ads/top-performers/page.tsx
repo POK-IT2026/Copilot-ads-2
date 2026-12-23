@@ -1,73 +1,32 @@
-import SortableTable from "@/components/SortableTable";
+import { averageCost } from "@/components/suite/EntityPage";
+import PageHero from "@/components/suite/PageHero";
+import TopPage, { type Ranking } from "@/components/suite/TopPage";
+import { listEntities } from "@/lib/entities";
 import { getMetaAccounts } from "@/lib/env";
-import { resolveFilters, type SearchParams } from "@/lib/filters";
+import type { SearchParams } from "@/lib/filters";
 import { getTopPerformers } from "@/lib/meta/queries";
+import { accountFor } from "@/lib/overview";
+import { resolvePeriod } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
-export default async function TopPerformersPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+export default async function MetaTopPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const { accountId, dateFrom, dateTo } = resolveFilters(sp, getMetaAccounts());
-  const top = getTopPerformers(accountId, dateFrom, dateTo);
-
-  const sections = [
-    {
-      title: "Mejor CPL",
-      hint: "Anuncios con resultados y al menos $20 de gasto",
-      rows: top.byCpl,
-      sort: "cpl",
-      desc: false,
-    },
-    {
-      title: "Mas resultados",
-      hint: "Leads + conversaciones iniciadas",
-      rows: top.byResults,
-      sort: "results",
-      desc: true,
-    },
-    {
-      title: "Por CTR",
-      hint: "Anuncios con al menos 1,000 impresiones",
-      rows: top.byCtr,
-      sort: "ctr",
-      desc: true,
-    },
+  const period = resolvePeriod(sp);
+  const accountId = accountFor("meta", typeof sp.accountId === "string" ? sp.accountId : undefined);
+  const top = getTopPerformers(accountId, period.dateFrom, period.dateTo);
+  const byId = new Map(listEntities("meta", "ad", accountId, period).map((r) => [r.id, r]));
+  const pick = (list: Array<{ id: string }>) => list.flatMap((r) => byId.get(r.id) ?? []);
+  const base = { singular: "Anuncio", context: "campaña › conjunto" };
+  const rankings: Ranking[] = [
+    { ...base, key: "cost", label: "Menor costo", rows: pick(top.byCpl), sort: { key: "cpl", desc: false }, empty: "Ningún anuncio con al menos $20 de gasto trajo contactos en este periodo." },
+    { ...base, key: "volume", label: "Más contactos", rows: pick(top.byResults), sort: { key: "contacts", desc: true }, empty: "Ningún anuncio trajo contactos en este periodo." },
+    { ...base, key: "ctr", label: "Más interés", rows: pick(top.byCtr), sort: { key: "ctr", desc: true }, empty: "Ningún anuncio llegó a 1,000 impresiones en este periodo." },
   ];
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Top Performers</h1>
-        <p className="text-sm text-muted">
-          Ranking de anuncios para leads y mensajes - {dateFrom} a {dateTo}
-        </p>
-      </div>
-      {sections.map((s) => (
-        <section key={s.title}>
-          <h2 className="text-sm font-semibold text-ink">{s.title}</h2>
-          <p className="mb-2 text-xs text-muted">{s.hint}</p>
-          <SortableTable
-            columns={[
-              { key: "name", label: "Anuncio" },
-              { key: "campaign_name", label: "Campana" },
-              { key: "cpl", label: "CPL", format: "money" },
-              { key: "leads", label: "Leads", format: "int" },
-              { key: "messages", label: "Mensajes", format: "int" },
-              { key: "spend", label: "Gasto", format: "money" },
-              { key: "impressions", label: "Impresiones", format: "int" },
-              { key: "ctr", label: "CTR", format: "percent" },
-            ]}
-            rows={s.rows as unknown as Record<string, unknown>[]}
-            initialSort={s.sort}
-            initialDesc={s.desc}
-            adPreviewKey="id"
-          />
-        </section>
-      ))}
-    </div>
+    <>
+      <PageHero platform="meta" title="Mejores resultados" subtitle="Los 10 anuncios que más rinden en el periodo" />
+      <TopPage rankings={rankings} average={averageCost(listEntities("meta", "campaign", accountId, period))} period={period} accounts={getMetaAccounts()} accountId={accountId} />
+    </>
   );
 }

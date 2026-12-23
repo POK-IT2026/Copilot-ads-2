@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import Icon from "./suite/Icon";
 
 interface MobileNavContextValue {
   open: boolean;
@@ -15,9 +16,10 @@ export function MobileNavProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
-  // Cerrar el drawer al navegar entre páginas
+  // Al navegar: se cierra el menú y la página empieza arriba (se desplaza .ms-main, no la ventana)
   useEffect(() => {
     setOpen(false);
+    document.querySelector(".ms-main")?.scrollTo(0, 0);
   }, [pathname]);
 
   useEffect(() => {
@@ -57,11 +59,9 @@ export function MobileNavToggle() {
       aria-expanded={open}
       aria-controls="app-sidebar"
       aria-label={open ? "Cerrar menú" : "Abrir menú"}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line text-ink-2 hover:bg-page lg:hidden"
+      className="ms-btn ico ms-menu-btn"
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-        {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
-      </svg>
+      <Icon name={open ? "close" : "menu"} size={17} />
     </button>
   );
 }

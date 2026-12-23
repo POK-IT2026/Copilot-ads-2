@@ -6,6 +6,10 @@
 services:
   app:
     container_name: campaign-copilot-prod
+    # 23-dic-2026 · el contenedor corría en UTC: después de las 18:00 el
+    # presupuesto y la proyección ya contaban el día siguiente.
+    environment:
+      TZ: America/Monterrey
     # !override es Docker Compose 2.24+ · REEMPLAZA el array de ports del base
     # (que trae "3000:3000") en vez de agregarlo. Distinto de !reset que solo
     # borra la key sin definir la nueva.

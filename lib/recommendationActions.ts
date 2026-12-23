@@ -7,6 +7,7 @@
 
 import { getDb } from "./db";
 import { fmtMoney } from "./format";
+import { statusLabel } from "./platforms";
 import {
   BUDGET_ADJUST_PCT as META_PCT,
   adjustMetaBudget,
@@ -77,21 +78,27 @@ export async function applyAction(
   return applyGoogle(rec, action);
 }
 
+/**
+ * "Pausar" solo pausa. Antes alternaba el estado: si alguien ya la había
+ * pausado, el mismo botón la volvía a encender.
+ */
+function pauseOutcome(rec: RecEntity, status: string): ActionOutcome {
+  if (status === "PAUSED") throw new Error("Ya está pausada: no hay nada que aplicar. Márcala como hecha.");
+  return {
+    entityName: rec.entity_name,
+    currentLabel: statusLabel(status),
+    newLabel: statusLabel("PAUSED"),
+    summary: `Estado: ${statusLabel(status)} → ${statusLabel("PAUSED")}`,
+  };
+}
+
 // ---------------- Meta ----------------
 
 async function previewMeta(rec: RecEntity, action: ActionKey): Promise<ActionOutcome> {
   const currency = await getMetaAccountCurrency(rec.account_id);
   const live = await getMetaEntityLive(rec.entity_id, currency);
 
-  if (action === "pause") {
-    const pausing = live.status !== "PAUSED";
-    return {
-      entityName: rec.entity_name,
-      currentLabel: live.status,
-      newLabel: pausing ? "PAUSED" : "ACTIVE",
-      summary: pausing ? `Se pausará "${rec.entity_name}".` : `Se reactivará "${rec.entity_name}".`,
-    };
-  }
+  if (action === "pause") return pauseOutcome(rec, live.status);
 
   if (live.dailyBudget === null) {
     throw new Error(
@@ -112,14 +119,9 @@ async function applyMeta(rec: RecEntity, action: ActionKey): Promise<ActionOutco
   if (action === "pause") {
     const currency = await getMetaAccountCurrency(rec.account_id);
     const live = await getMetaEntityLive(rec.entity_id, currency);
-    const pausing = live.status !== "PAUSED";
-    await pauseMetaEntity(rec.entity_id, pausing);
-    return {
-      entityName: rec.entity_name,
-      currentLabel: live.status,
-      newLabel: pausing ? "PAUSED" : "ACTIVE",
-      summary: pausing ? `Se pausó "${rec.entity_name}".` : `Se reactivó "${rec.entity_name}".`,
-    };
+    const outcome = pauseOutcome(rec, live.status);
+    await pauseMetaEntity(rec.entity_id, true);
+    return outcome;
   }
 
   const pct = action === "budget_up" ? META_PCT : -META_PCT;
@@ -134,26 +136,15 @@ async function applyMeta(rec: RecEntity, action: ActionKey): Promise<ActionOutco
 
 // ---------------- Google ----------------
 
+async function googleStatus(rec: RecEntity): Promise<string> {
+  return rec.level === "campaign"
+    ? (await getGoogleCampaignLive(rec.account_id, rec.entity_id)).status
+    : getGoogleAdGroupStatus(rec.account_id, rec.entity_id);
+}
+
 async function previewGoogle(rec: RecEntity, action: ActionKey): Promise<ActionOutcome> {
   if (action === "pause") {
-    if (rec.level === "campaign") {
-      const live = await getGoogleCampaignLive(rec.account_id, rec.entity_id);
-      const pausing = live.status !== "PAUSED";
-      return {
-        entityName: rec.entity_name,
-        currentLabel: live.status,
-        newLabel: pausing ? "PAUSED" : "ENABLED",
-        summary: pausing ? `Se pausará "${rec.entity_name}".` : `Se reactivará "${rec.entity_name}".`,
-      };
-    }
-    const status = await getGoogleAdGroupStatus(rec.account_id, rec.entity_id);
-    const pausing = status !== "PAUSED";
-    return {
-      entityName: rec.entity_name,
-      currentLabel: status,
-      newLabel: pausing ? "PAUSED" : "ENABLED",
-      summary: pausing ? `Se pausará "${rec.entity_name}".` : `Se reactivará "${rec.entity_name}".`,
-    };
+    return pauseOutcome(rec, await googleStatus(rec));
   }
 
   const live = await getGoogleCampaignLive(rec.account_id, rec.entity_id);
@@ -174,18 +165,9 @@ async function previewGoogle(rec: RecEntity, action: ActionKey): Promise<ActionO
 async function applyGoogle(rec: RecEntity, action: ActionKey): Promise<ActionOutcome> {
   if (action === "pause") {
     const level = rec.level === "campaign" ? "campaign" : "ad_group";
-    const status =
-      level === "campaign"
-        ? (await getGoogleCampaignLive(rec.account_id, rec.entity_id)).status
-        : await getGoogleAdGroupStatus(rec.account_id, rec.entity_id);
-    const pausing = status !== "PAUSED";
-    await pauseGoogleEntity(rec.account_id, level, rec.entity_id, pausing);
-    return {
-      entityName: rec.entity_name,
-      currentLabel: status,
-      newLabel: pausing ? "PAUSED" : "ENABLED",
-      summary: pausing ? `Se pausó "${rec.entity_name}".` : `Se reactivó "${rec.entity_name}".`,
-    };
+    const outcome = pauseOutcome(rec, await googleStatus(rec));
+    await pauseGoogleEntity(rec.account_id, level, rec.entity_id, true);
+    return outcome;
   }
 
   const pct = action === "budget_up" ? GOOGLE_PCT : -GOOGLE_PCT;

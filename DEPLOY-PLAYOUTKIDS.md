@@ -116,3 +116,33 @@ curva y pronóstico del Budget Navigator). El merge conserva los dos.
   lo lleve a su repo.
 - Tablas nuevas en SQLite (`chatgpt_ads_*`, `campaign_change_log`) y columna
   `budget_navigator_state.chatgpt_ads_spend`: las crea la app al arrancar.
+
+## Rediseño de toda la suite · 23-dic-2026 (rama `rediseno-suite`, solo sandbox)
+
+Emmanuel: "a nivel de UX-UI lo veo mal, desfases de KPIs, campos sin diseño, tablas con scroll".
+Mockup aprobado: `Mockup_Media_Suite_Rediseno.html`, opción B. Producción sigue en
+`playoutkids-integration` hasta que se valide en sandbox.
+
+- **Piezas**: todo en `components/suite/` y `app/suite.css` (prefijo `ms-`). Una sola pieza por cosa:
+  encabezado (`PageHero`), filtros (`FilterBar`), tabla (`EntityTable`), gráfica (`MetricChart`),
+  cajón (`Drawer`), campos (`Fields`). Pantalla nueva: se arma con esas, sin utilidades sueltas.
+- **Una pantalla sin desplazamiento** desde 1280 × 620: las tablas llevan seis columnas con el dato
+  secundario debajo y páginas según el alto (`usePages`); las listas pintan solo lo que cabe (`FitList`).
+- **Título = nombre del menú**, una sola vez. Las rutas no cambiaron; `/alertas` es nueva y ahí
+  redirigen las tres de alertas y recomendaciones.
+- **Alertas** (`lib/alerts.ts`, textos en `lib/alertRules.ts`): los avisos se juntan por campaña y se
+  atienden todos a la vez. Lo que se marca hecho o descartado no vuelve en 7 días (antes la
+  sincronización lo regeneraba cada hora). Las campañas que traen conversiones sin valor van en una sola
+  alerta de medición, no como "retorno bajo". Lo pausado se cuenta aparte.
+- **Un solo periodo** (`lib/period.ts`) en hora de Monterrey y comparado siempre contra el mismo
+  número de días. Los dos overrides de compose ponen `TZ: America/Monterrey`.
+- **Contacto** = leads + mensajes de Meta + conversiones de Google. ChatGPT Ads no reporta
+  conversiones: sale "Sin medir", nunca 0.
+- Fallas corregidas de paso: "Cambiar puja" no leía la puja (le faltaba el basePath); "Pausar" volvía a
+  encender lo que ya estaba pausado; el cierre estimado del mes no incluía a ChatGPT Ads; el estado de una
+  campaña salía del mayor alfabéticamente y no del último día.
+- Se quitaron `/api/budget-navigator/curve` y `/simulate` (el simulador se calcula al abrir la página) y
+  `PATCH /api/recommendations/{id}` (ahora `PATCH /api/recommendations` con varios `ids`).
+- Al traer cambios de Raúl: sus componentes viejos ya no existen aquí; lo suyo se pasa a estas piezas.
+
+En el VPS, sandbox: `git fetch origin && git checkout rediseno-suite && git pull` y levantar con su override.

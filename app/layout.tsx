@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { Sora } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
+import "./suite.css";
 import Sidebar from "@/components/Sidebar";
-import Header from "@/components/Header";
 import { MobileNavProvider } from "@/components/MobileNav";
-import { getMetaAccounts } from "@/lib/env";
+import { getAlertGroups } from "@/lib/alerts";
+
+// El menú lee la base (alertas pendientes): nada se genera al compilar.
+export const dynamic = "force-dynamic";
 
 /**
  * PlayOut Kids · Media Suite · Font Sora (Fibrand brand)
@@ -23,7 +26,7 @@ const sora = Sora({
 
 export const metadata: Metadata = {
   title: "Media Suite · PlayOut Kids",
-  description: "Copiloto de campañas Meta Ads + Google Ads · PlayOut Kids ERP",
+  description: "Campañas de Meta, Google y ChatGPT Ads · PlayOut Kids",
   // Favicon homologado con ERP + Suite Selector · sonrisa amarilla del logo original sobre royal deep
   // Next.js 13+ App Router también detecta auto app/favicon.ico como fallback
   icons: {
@@ -35,22 +38,20 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const metaAccounts = getMetaAccounts();
+  const alerts = getAlertGroups("pending").filter((g) => g.active).length;
 
   return (
     <html lang="es" suppressHydrationWarning>
       <body className={`${sora.variable} bg-page text-ink antialiased`}>
         <MobileNavProvider>
-          <div className="flex min-h-screen">
+          <div className="ms-prog" aria-hidden />
+          <div className="ms-shell">
             <Suspense>
-              <Sidebar />
+              <Sidebar alerts={alerts} />
             </Suspense>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <Suspense>
-                <Header metaAccounts={metaAccounts} />
-              </Suspense>
-              <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6">{children}</main>
-            </div>
+            <main className="ms-main">
+              <div className="ms-page">{children}</div>
+            </main>
           </div>
         </MobileNavProvider>
       </body>

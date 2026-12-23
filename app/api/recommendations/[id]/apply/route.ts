@@ -65,7 +65,7 @@ export async function POST(
   }
 
   const appliedAt = new Date().toISOString();
-  const autoNote = `Acción aplicada desde Copilot (${appliedAt}): ${outcome.summary}`;
+  const autoNote = `Aplicado desde la Media Suite. ${outcome.summary}`;
   const finalNote = note?.trim() ? `${autoNote}\n${note.trim()}` : autoNote;
   const appliedAction = JSON.stringify({ action, appliedAt, ...outcome });
 

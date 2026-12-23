@@ -1,48 +1,33 @@
-import PortfolioAssignmentPanel from "@/components/PortfolioAssignmentPanel";
-import PortfolioForm from "@/components/PortfolioForm";
-import { CATEGORY_LABELS } from "@/lib/campaignCategory";
-import { getBudgetNavigatorState, recalculateBudgetNavigator } from "@/lib/budgetNavigator/engine";
-import { listPortfolios } from "@/lib/budgetNavigator/portfolios";
+import PageHero from "@/components/suite/PageHero";
+import Portfolios, { type PortfolioCampaign } from "@/components/suite/Portfolios";
+import { listPortfolios, portfolioIdByCampaign } from "@/lib/budgetNavigator/portfolios";
+import { listEntities } from "@/lib/entities";
+import { accountFor } from "@/lib/overview";
+import { presetRange } from "@/lib/period";
 
 export const dynamic = "force-dynamic";
 
-export default async function PortfoliosPage() {
-  let state = getBudgetNavigatorState();
-  if (!state || state.isStale) {
-    const fresh = await recalculateBudgetNavigator();
-    state = { ...fresh, isStale: false };
-  }
-  const portfolios = listPortfolios();
-
-  const campaigns = state.campaignSnapshots.map((c) => ({
-    platform: c.platform,
-    campaignId: c.campaignId,
-    name: `${c.name} (${CATEGORY_LABELS[c.category]})`,
-    portfolioId: c.portfolioId,
-  }));
+export default function PortfoliosPage() {
+  const assigned = portfolioIdByCampaign();
+  const period = { ...presetRange("30"), compareKey: "none" as const, compare: null };
+  const campaigns: PortfolioCampaign[] = (["meta", "google"] as const)
+    .flatMap((p) => listEntities(p, "campaign", accountFor(p), period))
+    .map((c) => ({
+      key: `${c.platform}:${c.id}`,
+      platform: c.platform,
+      id: c.id,
+      name: c.name,
+      context: `${c.context} · ${c.status}`,
+      spend: c.spend,
+      contacts: c.contacts,
+      portfolioId: assigned.get(`${c.platform}:${c.id}`) ?? null,
+    }))
+    .sort((a, b) => b.spend - a.spend);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Portfolios</h1>
-        <p className="text-sm text-muted">
-          Agrupa campañas de Meta y Google para verlas juntas. No cambia el reparto de
-          presupuesto -- es solo organización.
-        </p>
-      </div>
-
-      <section className="rounded-lg border border-line bg-surface p-4">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Tus portfolios</h2>
-        <PortfolioForm portfolios={portfolios} />
-      </section>
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold text-ink">Asignar campañas</h2>
-        <PortfolioAssignmentPanel
-          campaigns={campaigns}
-          portfolios={portfolios.map((p) => ({ id: p.id, name: p.name }))}
-        />
-      </section>
-    </div>
+    <>
+      <PageHero title="Portafolios" subtitle="Junta campañas de Meta y Google para ver cuánto gastan y traen en conjunto. No mueve presupuesto." />
+      <Portfolios portfolios={listPortfolios().map(({ id, name }) => ({ id, name }))} campaigns={campaigns} />
+    </>
   );
 }

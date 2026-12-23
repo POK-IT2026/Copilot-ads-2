@@ -13,7 +13,7 @@
 import { getDb } from "../db";
 import { chatgptAdsConfigured, getGoogleAccounts, getMetaAccounts } from "../env";
 import { googleAdsConnected } from "../google/oauth";
-import { getChatgptAccountId, getChatgptSpendSince } from "../chatgpt/queries";
+import { getChatgptAccountId, getChatgptDailySeries, getChatgptSpendSince } from "../chatgpt/queries";
 import { classifyGoogleChannelType, classifyMetaObjective, type CampaignCategory } from "../campaignCategory";
 import { googleChannelTypeByCampaignId } from "../google/recommendations";
 import { metaObjectiveByCampaignId } from "../meta/recommendations";
@@ -201,6 +201,7 @@ function categoryBaseline(tracks: CampaignTrack[]) {
 function fetchAccountDailyTotals(
   metaAccountId: string | undefined,
   googleAccountId: string | undefined,
+  chatgptAccountId: string | undefined,
   dateFrom: string,
   dateTo: string
 ): DailyMetricRow[] {
@@ -224,6 +225,13 @@ function fetchAccountDailyTotals(
       )
       .all(googleAccountId, dateFrom, dateTo) as Array<{ date: string; s: number }>;
     for (const r of rows) totals.set(r.date, (totals.get(r.date) ?? 0) + (r.s ?? 0));
+  }
+
+  // Sin esto el cierre estimado dejaba fuera a ChatGPT Ads, que sí está en lo consumido.
+  if (chatgptAccountId) {
+    for (const r of getChatgptDailySeries(chatgptAccountId, dateFrom, dateTo)) {
+      totals.set(r.date, (totals.get(r.date) ?? 0) + (r.spend ?? 0));
+    }
   }
 
   // conversions/value en 0: mezclar leads+ventas+tráfico de dos plataformas en
@@ -494,7 +502,13 @@ export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
   // vs el presupuesto maestro. Solo se usa para las 3 columnas de cuenta; sus
   // `findings` no se persisten (el detalle por KPI ya vive en los findings
   // por campaña, donde la categoría sí está bien definida).
-  const accountDaily = fetchAccountDailyTotals(metaAccountId, googleAccountId, monthStart, isoDate(now));
+  const accountDaily = fetchAccountDailyTotals(
+    metaAccountId,
+    googleAccountId,
+    chatgptAdsAuto ? getChatgptAccountId() : undefined,
+    monthStart,
+    isoDate(now)
+  );
   const accountForecast = projectMonthEnd({
     name: "la cuenta",
     category: "sales",
@@ -502,6 +516,8 @@ export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
     referenceMonthlyBudget: monthlyBudget > 0 ? monthlyBudget : null,
     now,
   });
+  // Capturado a mano no hay serie diaria: se suma lo gastado, sin ritmo.
+  const projectedSpendEom = accountForecast.projectedSpend + (chatgptAdsAuto ? 0 : chatgptAdsSpend);
 
   const computedAt = now.toISOString();
   db.prepare(
@@ -524,7 +540,7 @@ export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
     totalSpendMtd,
     JSON.stringify(campaignSnapshots),
     accountForecast.dailyRunRate,
-    accountForecast.projectedSpend,
+    projectedSpendEom,
     accountForecast.daysRemaining
   );
 
@@ -538,7 +554,7 @@ export async function recalculateBudgetNavigator(): Promise<RecalculateResult> {
     totalSpendMtd,
     campaignSnapshots,
     totalDailyRunRate: accountForecast.dailyRunRate,
-    projectedSpendEom: accountForecast.projectedSpend,
+    projectedSpendEom,
     projectedDaysRemaining: accountForecast.daysRemaining,
   };
 }
